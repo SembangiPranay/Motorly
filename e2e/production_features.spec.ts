@@ -37,10 +37,27 @@ test.describe("Production readiness features: 5-view photos, dynamic settings, 2
       const mapsLinkInput = page.locator("input[placeholder*='google.com/maps']").first()
       await mapsLinkInput.fill("https://www.google.com/maps?q=35.899700,14.514600")
 
+      const save = page.getByRole("button", { name: /Save Settings Changes/ })
+      await page.route("**/api/settings", async (route) => {
+        if (route.request().method() === "PATCH") {
+          await route.fulfill({ status: 500, json: { success: false, error: "Failed to save studio settings." } })
+        } else {
+          await route.continue()
+        }
+      }, { times: 1 })
+      const failedSave = page.waitForEvent("dialog").then(async (dialog) => {
+        const message = dialog.message()
+        await dialog.dismiss()
+        return message
+      })
+      await save.click()
+      expect(await failedSave).toContain("Failed to save studio settings.")
+      await expect(page.getByText("Studio contact & hub settings updated successfully!")).toHaveCount(0)
+
       const saveResponsePromise = page.waitForResponse(
         (res) => res.url().includes("/api/settings") && res.request().method() === "PATCH",
       )
-      await page.getByRole("button", { name: /Save Settings Changes/ }).click()
+      await save.click()
       const saveResponse = await saveResponsePromise
       expect(saveResponse.ok()).toBeTruthy()
 

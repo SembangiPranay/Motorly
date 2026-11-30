@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
+import { spawn } from "node:child_process"
 import { createHash, randomBytes } from "node:crypto"
 import { once } from "node:events"
+import { createInterface } from "node:readline"
 import { after, before, test } from "node:test"
 
 const postgresUrl = process.env.PITSTOP_TEST_DATABASE_URL
@@ -63,6 +65,68 @@ async function call(path, { method = "GET", body, token, expect = 200 } = {}) {
 function post(path, body, token, expect) {
   return call(path, { method: "POST", body, token, expect })
 }
+
+test("admin login enforces the same limit across concurrent requests and PostgreSQL app instances", async () => {
+  const instances = [baseUrl]
+  let child
+  let exited
+  if (postgresUrl) {
+    child = spawn(process.execPath, ["--input-type=module", "-e", `
+      import app from ${JSON.stringify(new URL("../api/index.ts", import.meta.url).href)}
+      const server = app.listen(0, "127.0.0.1", () => console.log("LOGIN_TEST_PORT=" + server.address().port))
+    `], { stdio: ["ignore", "pipe", "inherit"] })
+    exited = once(child, "exit")
+  }
+
+  try {
+    if (child) {
+      const lines = createInterface({ input: child.stdout })
+      for await (const line of lines) {
+        const match = /^LOGIN_TEST_PORT=(\d+)$/.exec(line)
+        if (match) {
+          instances.push(`http://127.0.0.1:${match[1]}/api`)
+          break
+        }
+      }
+      assert.equal(instances.length, 2)
+    }
+
+    const login = (index, ip, password = "wrong-password") => fetch(
+      `${instances[index % instances.length]}/auth/login`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-vercel-forwarded-for": ip },
+        body: JSON.stringify({ password }),
+      },
+    )
+    const attempts = await Promise.all(Array.from({ length: 16 }, (_, index) =>
+      login(index, "198.51.100.12"),
+    ))
+    assert.equal(attempts.filter((response) => response.status === 401).length, 10)
+    assert.equal(attempts.filter((response) => response.status === 429).length, 6)
+    for (const response of attempts) {
+      if (response.status === 429) {
+        const retryAfter = Number(response.headers.get("retry-after"))
+        assert.ok(retryAfter > 0 && retryAfter <= 900)
+      }
+      await response.arrayBuffer()
+    }
+
+    const allowed = await login(0, "198.51.100.13", adminPassword)
+    assert.equal(allowed.status, 200)
+    await allowed.arrayBuffer()
+    await db.run("UPDATE admin_login_limits SET expires_at = ?", Date.now() - 1000)
+    const recovered = await login(1, "198.51.100.12", adminPassword)
+    assert.equal(recovered.status, 200)
+    await recovered.arrayBuffer()
+    assert.equal((await db.get("SELECT COUNT(*) AS count FROM admin_login_limits WHERE expires_at > ?", Date.now())).count.toString(), "0")
+  } finally {
+    if (child) {
+      child.kill()
+      await exited
+    }
+  }
+})
 
 test("health, admin authentication and isolated customer sessions", async () => {
   const health = await call("/health")
@@ -187,6 +251,42 @@ test("fleet CRUD, promos, hub settings, maintenance and mail diagnostics", async
     undefined,
     503,
   )
+})
+
+test("settings and vehicle hub updates roll back together when the fleet write fails", async () => {
+  const beforeSettings = (await call("/settings")).settings
+  const beforeVehicle = await db.get("SELECT garage_address, garage_lat, garage_lng FROM vehicles WHERE id = ?", carId)
+  if (postgresUrl) {
+    await db.run(`CREATE FUNCTION qa_reject_hub_update() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'QA hub write failure'; END; $$`)
+    await db.run(`CREATE TRIGGER qa_reject_hub_update BEFORE UPDATE OF garage_address ON vehicles
+      FOR EACH ROW EXECUTE FUNCTION qa_reject_hub_update()`)
+  } else {
+    await db.run(`CREATE TEMP TRIGGER qa_reject_hub_update BEFORE UPDATE OF garage_address ON vehicles
+      BEGIN SELECT RAISE(ABORT, 'QA hub write failure'); END`)
+  }
+
+  try {
+    for (const [path, method, body] of [
+      ["/settings", "PATCH", { settings: { contact_phone: "+356 12340000", hub_address: "Uncommitted hub" } }],
+      ["/settings/sync-hub", "POST", { hub_address: "Uncommitted hub", hub_lat: 35, hub_lng: 14 }],
+    ]) {
+      const failed = await call(path, { method, token: admin, body, expect: 500 })
+      assert.equal(failed.success, false)
+      assert.deepEqual((await call("/settings")).settings, beforeSettings)
+      assert.deepEqual(
+        await db.get("SELECT garage_address, garage_lat, garage_lng FROM vehicles WHERE id = ?", carId),
+        beforeVehicle,
+      )
+    }
+  } finally {
+    if (postgresUrl) {
+      await db.run("DROP TRIGGER qa_reject_hub_update ON vehicles")
+      await db.run("DROP FUNCTION qa_reject_hub_update()")
+    } else {
+      await db.run("DROP TRIGGER qa_reject_hub_update")
+    }
+  }
 })
 
 test("checkout price, ownership, concurrency, extensions, return and reviews", async () => {

@@ -1,5 +1,6 @@
 import { Router } from "express"
 import crypto from "node:crypto"
+import { isIP } from "node:net"
 import bcrypt from "bcryptjs"
 import { OAuth2Client } from "google-auth-library"
 import { db } from "../db.ts"
@@ -10,11 +11,7 @@ import {
   verifySession,
   requireAdmin,
 } from "../auth.ts"
-import {
-  checkLoginRateLimit,
-  recordFailedLoginAttempt,
-  clearLoginAttempts,
-} from "../login-rate-limit.ts"
+import { reserveLoginAttempt, clearLoginAttempts } from "../login-rate-limit.ts"
 import { formatUserRow } from "../serializers.ts"
 import { ADMIN_PASSWORD, ADMIN_PASSWORD_HASH, getAppOrigin, isProduction } from "../config.ts"
 import { getSmtpConfig } from "../mailer.ts"
@@ -48,21 +45,6 @@ async function verifyAdminPasscode(password: string, email?: string) {
 }
 
 router.post("/auth/login", async (req, res) => {
-  const clientIp =
-    (process.env.VERCEL === "1"
-      ? req.get("x-vercel-forwarded-for")?.split(",")[0]?.trim()
-      : undefined) ||
-    req.socket.remoteAddress ||
-    "127.0.0.1"
-
-  const rateCheck = checkLoginRateLimit(clientIp)
-  if (!rateCheck.allowed) {
-    return res.status(429).json({
-      success: false,
-      message: `Too many failed login attempts from this network. Please wait ${rateCheck.retryAfter} seconds before trying again.`,
-    })
-  }
-
   const { password, email } = req.body || {}
 
   if (!password || typeof password !== "string" || Buffer.byteLength(password) > 72) {
@@ -72,12 +54,24 @@ router.post("/auth/login", async (req, res) => {
     })
   }
 
+  const vercelIp = process.env.VERCEL === "1"
+    ? req.get("x-vercel-forwarded-for")?.split(",")[0]?.trim()
+    : undefined
+  const clientIp = vercelIp && isIP(vercelIp) ? vercelIp : req.ip || "127.0.0.1"
+  const rateCheck = await reserveLoginAttempt(clientIp)
+  if (!rateCheck.allowed) {
+    res.setHeader("Retry-After", rateCheck.retryAfter)
+    return res.status(429).json({
+      success: false,
+      message: `Too many login attempts from this network. Please wait ${rateCheck.retryAfter} seconds before trying again.`,
+    })
+  }
+
   const credentials = await verifyAdminPasscode(
     password,
     typeof email === "string" ? email : undefined,
   )
   if (!credentials) {
-    recordFailedLoginAttempt(clientIp)
     return res.status(401).json({
       success: false,
       message: "Invalid administrator credentials.",
@@ -85,7 +79,7 @@ router.post("/auth/login", async (req, res) => {
   }
 
   // Clear rate limit lock on success
-  clearLoginAttempts(clientIp)
+  await clearLoginAttempts(rateCheck)
 
   const authenticatedAdmin = credentials.admin
   const adminPayload: JwtUserPayload = {

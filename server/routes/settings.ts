@@ -50,212 +50,93 @@ router.get("/settings", async (_req, res) => {
   }
 })
 
+function readCoordinate(value: string | undefined): number | null {
+  if (!value?.trim()) return null
+  const coordinate = Number(value)
+  return Number.isFinite(coordinate) ? coordinate : null
+}
+
+async function saveSettings(settings: Map<string, string>) {
+  const keys = [...settings.keys()].sort()
+  if (!keys.length) return
+
+  // Acquire setting locks in the same order for overlapping saves.
+  const batchSize = 200
+  await db.transaction(async (tx) => {
+    for (let index = 0; index < keys.length; index += batchSize) {
+      const batch = keys.slice(index, index + batchSize)
+      const values = batch.map(() => "(?, ?, CURRENT_TIMESTAMP)").join(", ")
+      await tx.run(
+        `INSERT INTO system_settings (key, value, updated_at) VALUES ${values}
+         ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+        ...batch.flatMap((key) => [key, settings.get(key)]),
+      )
+    }
+
+    const address = settings.get("hub_address")?.trim() || null
+    const lat = readCoordinate(settings.get("hub_lat"))
+    const lng = readCoordinate(settings.get("hub_lng"))
+    if (address !== null || lat !== null || lng !== null) {
+      await tx.run(
+        `UPDATE vehicles SET
+           garage_name = COALESCE(?, garage_name),
+           garage_address = COALESCE(?, garage_address),
+           location = COALESCE(?, location),
+           garage_lat = COALESCE(?, garage_lat),
+           garage_lng = COALESCE(?, garage_lng)`,
+        address, address, address, lat, lng,
+      )
+    }
+  })
+}
+
 router.patch("/settings", requireAdmin, async (req, res) => {
+  const { key, value, settings: batchSettings } = req.body || {}
+  const settings = new Map<string, string>()
+
+  if (batchSettings && typeof batchSettings === "object" && !Array.isArray(batchSettings)) {
+    for (const [name, entry] of Object.entries(batchSettings)) {
+      if (name && entry != null) settings.set(name, String(entry))
+    }
+  } else if (typeof key === "string" && key) {
+    settings.set(key, String(value ?? ""))
+  } else {
+    return res.status(400).json({ success: false, error: "Setting key or settings object is required." })
+  }
+
   try {
-    const { key, value, settings: batchSettings } = req.body
-    const toUpdate: [string, string][] = []
-
-    if (batchSettings && typeof batchSettings === "object") {
-      for (const [k, v] of Object.entries(batchSettings)) {
-        if (k && v !== undefined && v !== null) {
-          toUpdate.push([k, String(v)])
-        }
-      }
-    } else if (key) {
-      toUpdate.push([key, String(value ?? "")])
-    } else {
-      return res.status(400).json({
-        success: false,
-        error: "Setting key or settings object is required.",
-      })
-    }
-
-    for (const [k, v] of toUpdate) {
-      if (db.isSupabase && db.pool) {
-        await db.pool.query(
-          "INSERT INTO system_settings (key, value, updated_at) VALUES ($1, $2, NOW()) ON CONFLICT (key) DO UPDATE SET value = $2, updated_at = NOW()",
-          [k, v],
-        )
-      } else {
-        await db
-          .prepare(
-            "INSERT INTO system_settings (key, value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP",
-          )
-          .run(k, v)
-      }
-    }
-
-    // Auto-propagate updated hub location / GPS coordinates to fleet cars
-    const hubSetting = toUpdate.find(([k]) => k === "hub_address")
-    const latSetting = toUpdate.find(([k]) => k === "hub_lat")
-    const lngSetting = toUpdate.find(([k]) => k === "hub_lng")
-    const cleanHub = hubSetting?.[1]?.trim()
-    const latVal = latSetting?.[1] !== undefined && !isNaN(Number(latSetting[1])) ? Number(latSetting[1]) : null
-    const lngVal = lngSetting?.[1] !== undefined && !isNaN(Number(lngSetting[1])) ? Number(lngSetting[1]) : null
-
-    if ((cleanHub && cleanHub.length > 2) || (latVal !== null && lngVal !== null)) {
-      if (cleanHub && latVal !== null && lngVal !== null) {
-        await db
-          .prepare("UPDATE vehicles SET garage_name = ?, garage_address = ?, location = ?, garage_lat = ?, garage_lng = ?")
-          .run(cleanHub, cleanHub, cleanHub, latVal, lngVal)
-          .catch(() => {})
-      } else if (cleanHub) {
-        await db
-          .prepare("UPDATE vehicles SET garage_name = ?, garage_address = ?, location = ?")
-          .run(cleanHub, cleanHub, cleanHub)
-          .catch(() => {})
-      } else if (latVal !== null && lngVal !== null) {
-        await db
-          .prepare("UPDATE vehicles SET garage_lat = ?, garage_lng = ?")
-          .run(latVal, lngVal)
-          .catch(() => {})
-      }
-    }
-
+    await saveSettings(settings)
     return res.json({
       success: true,
       message: "Studio settings updated successfully.",
-      updatedCount: toUpdate.length,
+      updatedCount: settings.size,
     })
-  } catch (err: any) {
-    console.error("[Settings Update Error]", err?.message)
-    return res.status(500).json({
-      success: false,
-      error: err?.message || "Failed to update system setting.",
-    })
+  } catch (error) {
+    console.error("[Settings Update Error]", error instanceof Error ? error.message : "Unexpected settings error")
+    return res.status(500).json({ success: false, error: "Failed to save studio settings." })
   }
 })
 
 router.post("/settings/sync-hub", requireAdmin, async (req, res) => {
+  const { hub_address, google_maps_url, hub_lat, hub_lng } = req.body || {}
+  if (typeof hub_address !== "string" || !hub_address.trim()) {
+    return res.status(400).json({ success: false, error: "hub_address is required." })
+  }
+
+  const settings = new Map([["hub_address", hub_address.trim()]])
+  if (google_maps_url != null) settings.set("google_maps_url", String(google_maps_url))
+  if (hub_lat != null && readCoordinate(String(hub_lat)) !== null) settings.set("hub_lat", String(hub_lat))
+  if (hub_lng != null && readCoordinate(String(hub_lng)) !== null) settings.set("hub_lng", String(hub_lng))
+
   try {
-    const { hub_address, google_maps_url, hub_lat, hub_lng } = req.body
-    if (!hub_address || typeof hub_address !== "string") {
-      return res.status(400).json({ success: false, error: "hub_address is required." })
-    }
-
-    const latVal =
-      hub_lat !== undefined && hub_lat !== null && !isNaN(Number(hub_lat)) ? Number(hub_lat) : null
-    const lngVal =
-      hub_lng !== undefined && hub_lng !== null && !isNaN(Number(hub_lng)) ? Number(hub_lng) : null
-
-    if (db.isSupabase && db.pool) {
-      try {
-        if (latVal !== null && lngVal !== null) {
-          await db.pool.query(
-            "UPDATE vehicles SET garage_name = $1, garage_address = $1, location = $1, garage_lat = $2, garage_lng = $3",
-            [hub_address, latVal, lngVal],
-          )
-        } else {
-          await db.pool.query(
-            "UPDATE vehicles SET garage_name = $1, garage_address = $1, location = $1",
-            [hub_address],
-          )
-        }
-      } catch (errVehicles) {
-        try {
-          if (latVal !== null && lngVal !== null) {
-            await db.pool.query(
-              "UPDATE cars SET garage_name = $1, garage_address = $1, location = $1, garage_lat = $2, garage_lng = $3",
-              [hub_address, latVal, lngVal],
-            )
-          } else {
-            await db.pool.query(
-              "UPDATE cars SET garage_name = $1, garage_address = $1, location = $1",
-              [hub_address],
-            )
-          }
-        } catch {}
-      }
-
-      await db.pool.query(
-        "INSERT INTO system_settings (key, value, updated_at) VALUES ('hub_address', $1, NOW()) ON CONFLICT (key) DO UPDATE SET value = $1, updated_at = NOW()",
-        [hub_address],
-      )
-      if (google_maps_url !== undefined) {
-        await db.pool.query(
-          "INSERT INTO system_settings (key, value, updated_at) VALUES ('google_maps_url', $1, NOW()) ON CONFLICT (key) DO UPDATE SET value = $1, updated_at = NOW()",
-          [google_maps_url],
-        )
-      }
-      if (latVal !== null) {
-        await db.pool.query(
-          "INSERT INTO system_settings (key, value, updated_at) VALUES ('hub_lat', $1, NOW()) ON CONFLICT (key) DO UPDATE SET value = $1, updated_at = NOW()",
-          [String(latVal)],
-        )
-      }
-      if (lngVal !== null) {
-        await db.pool.query(
-          "INSERT INTO system_settings (key, value, updated_at) VALUES ('hub_lng', $1, NOW()) ON CONFLICT (key) DO UPDATE SET value = $1, updated_at = NOW()",
-          [String(lngVal)],
-        )
-      }
-    } else {
-      try {
-        if (latVal !== null && lngVal !== null) {
-          await db
-            .prepare(
-              "UPDATE vehicles SET garage_name = ?, garage_address = ?, location = ?, garage_lat = ?, garage_lng = ?",
-            )
-            .run(hub_address, hub_address, hub_address, latVal, lngVal)
-        } else {
-          await db
-            .prepare("UPDATE vehicles SET garage_name = ?, garage_address = ?, location = ?")
-            .run(hub_address, hub_address, hub_address)
-        }
-      } catch (errVehicles) {
-        try {
-          if (latVal !== null && lngVal !== null) {
-            await db
-              .prepare(
-                "UPDATE cars SET garage_name = ?, garage_address = ?, location = ?, garage_lat = ?, garage_lng = ?",
-              )
-              .run(hub_address, hub_address, hub_address, latVal, lngVal)
-          } else {
-            await db
-              .prepare("UPDATE cars SET garage_name = ?, garage_address = ?, location = ?")
-              .run(hub_address, hub_address, hub_address)
-          }
-        } catch {}
-      }
-
-      await db
-        .prepare(
-          "INSERT INTO system_settings (key, value, updated_at) VALUES ('hub_address', ?, CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP",
-        )
-        .run(hub_address)
-      if (google_maps_url !== undefined) {
-        await db
-          .prepare(
-            "INSERT INTO system_settings (key, value, updated_at) VALUES ('google_maps_url', ?, CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP",
-          )
-          .run(google_maps_url)
-      }
-      if (latVal !== null) {
-        await db
-          .prepare(
-            "INSERT INTO system_settings (key, value, updated_at) VALUES ('hub_lat', ?, CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP",
-          )
-          .run(String(latVal))
-      }
-      if (lngVal !== null) {
-        await db
-          .prepare(
-            "INSERT INTO system_settings (key, value, updated_at) VALUES ('hub_lng', ?, CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP",
-          )
-          .run(String(lngVal))
-      }
-    }
-
+    await saveSettings(settings)
     return res.json({
       success: true,
       message: "Stationed hub location updated and synchronized to all active vehicles in fleet.",
     })
-  } catch (err: any) {
-    console.error("[Sync Hub Error]", err?.message)
-    return res.status(500).json({
-      success: false,
-      error: err?.message || "Failed to sync hub location to fleet.",
-    })
+  } catch (error) {
+    console.error("[Sync Hub Error]", error instanceof Error ? error.message : "Unexpected settings error")
+    return res.status(500).json({ success: false, error: "Failed to sync hub location to fleet." })
   }
 })
 

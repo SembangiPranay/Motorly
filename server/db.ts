@@ -450,6 +450,7 @@ export const db = {
     }
     if (isSupabaseActive && supabasePool) {
       const client = await supabasePool.connect()
+      const mirrorWrites: { sql: string; params: any[] }[] = []
       try {
         await client.query("BEGIN")
         const tx: DbExecutor = {
@@ -469,11 +470,7 @@ export const db = {
           }> {
             const translated = translateSql(sql)
             const res = await client.query(translated, params)
-            if (sqlite) {
-              try {
-                sqlite.prepare(sql).run(...params)
-              } catch {}
-            }
+            if (sqlite) mirrorWrites.push({ sql, params })
             return {
               changes: res.rowCount || 0,
               rowCount: res.rowCount || 0,
@@ -490,6 +487,21 @@ export const db = {
 
         const result = await task(tx)
         await client.query("COMMIT")
+        if (sqlite && mirrorWrites.length) {
+          try {
+            sqlite.exec("SAVEPOINT postgres_mirror")
+            try {
+              for (const { sql, params } of mirrorWrites) sqlite.prepare(sql).run(...params)
+            } catch (error) {
+              sqlite.exec("ROLLBACK TO SAVEPOINT postgres_mirror")
+              throw error
+            } finally {
+              sqlite.exec("RELEASE SAVEPOINT postgres_mirror")
+            }
+          } catch (error) {
+            console.warn("[SQLite Mirror] Could not mirror the committed transaction:", error instanceof Error ? error.message : error)
+          }
+        }
         return result
       } catch (err) {
         try {
@@ -724,6 +736,13 @@ const featureTablesSql = `
     id TEXT PRIMARY KEY,
     password_hash TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS admin_login_limits (
+    ip_key TEXT PRIMARY KEY,
+    attempt_count INTEGER NOT NULL,
+    window_id TEXT NOT NULL,
+    expires_at BIGINT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_admin_login_limits_expiry ON admin_login_limits(expires_at);
   CREATE TABLE IF NOT EXISTS system_settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL,

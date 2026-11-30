@@ -1211,19 +1211,18 @@ class ApiService {
     }
   }
 
-  async updateSettingsBatch(settings: Record<string, any>): Promise<boolean> {
-    try {
-      const res = await this.request(
-        "/settings",
-        {
-          method: "PATCH",
-          body: JSON.stringify({ settings }),
-        },
-        "admin",
-      )
-      return res.ok
-    } catch {
-      return false
+  async updateSettingsBatch(settings: Record<string, any>): Promise<void> {
+    const res = await this.request(
+      "/settings",
+      {
+        method: "PATCH",
+        body: JSON.stringify({ settings }),
+      },
+      "admin",
+    )
+    if (!res.ok) {
+      const data = await this.safeJson(res, null)
+      throw new Error(data?.error || "Failed to save studio settings.")
     }
   }
 
@@ -1250,7 +1249,7 @@ class ApiService {
       const data = await this.safeJson(res, { success: false })
       return {
         success: res.ok && Boolean(data.success),
-        message: data?.message || "Hub synchronized across all fleet cars.",
+        message: data?.error || data?.message || (res.ok ? "Hub synchronized across all fleet cars." : "Failed to sync hub."),
       }
     } catch (err: any) {
       return { success: false, message: err?.message || "Failed to sync hub." }

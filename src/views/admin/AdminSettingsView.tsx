@@ -163,7 +163,6 @@ export default function AdminSettingsView({
     }
     try {
       await api.updateSettingsBatch(payload)
-      await api.syncHubLocation(address, effectiveMapUrl, lat, lng).catch(() => {})
       setGoogleMapsUrl(effectiveMapUrl)
       notifyStudioSettingsUpdated(payload)
       onShowToast("Studio contact & hub settings updated successfully!")
@@ -525,6 +524,8 @@ export default function AdminSettingsView({
                         hub_lng: newLng,
                         google_maps_url: nextUrl,
                       })
+                    } else {
+                      onShowToast(res.message || "Failed to sync hub.")
                     }
                   })
                 }}

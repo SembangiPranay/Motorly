@@ -23,6 +23,10 @@ await initDatabase()
 if (!isProduction && !db.isSupabase) await reconcileDatabaseInvariants()
 
 app.disable("x-powered-by")
+if (process.env.VERCEL !== "1") {
+  const trustedProxies = process.env.TRUSTED_PROXY_ADDRESSES?.split(",").map((address) => address.trim()).filter(Boolean)
+  if (trustedProxies?.length) app.set("trust proxy", trustedProxies)
+}
 app.use(cors())
 
 // Normalize routes if running behind serverless rewrites (e.g. Vercel /api rewrites)
