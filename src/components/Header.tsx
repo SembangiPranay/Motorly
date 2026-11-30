@@ -1,4 +1,5 @@
 import PitStopLogo from "./PitStopLogo"
+import ForgotPasswordModal from "./ForgotPasswordModal"
 import React, { useState } from "react"
 
 import type { ViewMode, CustomerUser } from "../types"
@@ -62,6 +63,8 @@ export default function Header({
   const [authError, setAuthError] = useState<string | null>(null)
 
   const [isSubmittingAuth, setIsSubmittingAuth] = useState(false)
+
+  const [showForgotModal, setShowForgotModal] = useState(false)
 
   const [showAboutModal, setShowAboutModal] = useState(false)
 
@@ -522,9 +525,23 @@ export default function Header({
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">
-                  Password
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-bold text-gray-700">
+                    Password
+                  </label>
+                  {authTab === "signin" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAuthError(null)
+                        setShowForgotModal(true)
+                      }}
+                      className="text-[11px] font-bold text-orange-600 hover:text-orange-700 cursor-pointer"
+                    >
+                      Forgot password?
+                    </button>
+                  )}
+                </div>
                 <input
                   type="password"
                   value={authPassword}
@@ -550,6 +567,19 @@ export default function Header({
           </div>
         </div>
       )}
+
+      {/* Forgot Password Modal */}
+      <ForgotPasswordModal
+        isOpen={showForgotModal}
+        role="customer"
+        initialEmail={authEmail.trim()}
+        onClose={() => setShowForgotModal(false)}
+        onResetSuccess={(resetEmail) => {
+          setAuthEmail(resetEmail)
+          setAuthPassword("")
+          setAuthError(null)
+        }}
+      />
 
       {/* About Garage Modal */}
       {showAboutModal && (

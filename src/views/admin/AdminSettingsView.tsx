@@ -40,6 +40,19 @@ export default function AdminSettingsView({
   } | null>(null)
 
   // Security & Password Management State
+  const activeAdminIdentity = (() => {
+    try {
+      const raw =
+        typeof localStorage !== "undefined"
+          ? localStorage.getItem("motorly_admin_user")
+          : null
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        if (parsed?.email) return String(parsed.email)
+      }
+    } catch {}
+    return "pitstopcarhire@gmail.com"
+  })()
   const [currentPassword, setCurrentPassword] = useState("")
   const [newPassword, setNewPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
@@ -386,14 +399,14 @@ export default function AdminSettingsView({
             <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 block">
               Active Administrator Identity
             </span>
-            <span className="font-bold text-stone-900 font-mono">admin@pitstopcarhire.com</span>
+            <span className="font-bold text-stone-900 font-mono">{activeAdminIdentity}</span>
             <span className="text-stone-500 ml-2">(Master Fleet Director)</span>
           </div>
           <div className="text-right sm:text-right">
             <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 block">
               Active Access Method
             </span>
-            <span className="text-stone-700 font-mono text-[11px]">Passcode Entry / JWT 24h Session</span>
+            <span className="text-stone-700 font-mono text-[11px]">Admin Email &amp; Password / JWT 24h Session</span>
           </div>
         </div>
 
@@ -423,7 +436,7 @@ export default function AdminSettingsView({
                   required
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
-                  placeholder="e.g. 0709"
+                  placeholder="Enter current password"
                   className="w-full h-9 pl-3 pr-12 text-xs font-mono bg-stone-50 rounded-lg border border-stone-200 text-stone-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-orange-500"
                 />
                 <button
@@ -478,7 +491,7 @@ export default function AdminSettingsView({
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
             <span className="text-[11px] text-stone-400 font-mono">
-              Default factory passcode: <strong className="text-stone-600">0709</strong>
+              Updates credentials for <strong className="text-stone-600">{activeAdminIdentity}</strong>
             </span>
             <button
               type="submit"

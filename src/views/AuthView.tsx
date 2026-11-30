@@ -1,4 +1,4 @@
-import React, { useState } from "react"
+import React, { useEffect, useState } from "react"
 import type { CustomerUser } from "../types"
 import { api } from "../services/api"
 import {
@@ -12,10 +12,14 @@ import {
 } from "../components/Icons"
 import LegalPoliciesModal from "../components/LegalPoliciesModal"
 import PitStopLogo from "../components/PitStopLogo"
+import ForgotPasswordModal from "../components/ForgotPasswordModal"
 
 interface AuthViewProps {
   initialTab?: "customer" | "admin"
   initialMode?: "signin" | "register"
+  initialResetToken?: string | null
+  initialResetEmail?: string | null
+  onClearResetToken?: () => void
   onSuccess: (role: "customer" | "admin", user?: CustomerUser) => void
   onNavigateHome: () => void
   onNavigateListing?: () => void
@@ -23,6 +27,9 @@ interface AuthViewProps {
 
 export default function AuthView({
   initialMode = "signin",
+  initialResetToken = null,
+  initialResetEmail = null,
+  onClearResetToken,
   onSuccess,
   onNavigateHome,
   onNavigateListing,
@@ -33,7 +40,7 @@ export default function AuthView({
   )
 
   // Form Fields - Customer
-  const [email, setEmail] = useState("")
+  const [email, setEmail] = useState(initialResetEmail || "")
   const [password, setPassword] = useState("")
   const [name, setName] = useState("")
   const [phone, setPhone] = useState("")
@@ -49,9 +56,17 @@ export default function AuthView({
   const [isLoading, setIsLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
-  const [showForgotModal, setShowForgotModal] = useState(false)
-  const [forgotEmail, setForgotEmail] = useState("")
-  const [forgotSent, setForgotSent] = useState(false)
+  const [showForgotModal, setShowForgotModal] = useState(
+    Boolean(initialResetToken),
+  )
+
+  useEffect(() => {
+    if (initialResetToken) {
+      setCustomerMode("signin")
+      if (initialResetEmail) setEmail(initialResetEmail)
+      setShowForgotModal(true)
+    }
+  }, [initialResetToken, initialResetEmail])
 
   // Calculate Password Strength for Registration
   const getPasswordStrength = (pass: string) => {
@@ -526,67 +541,26 @@ export default function AuthView({
         </div>
       </main>
 
-      {/* Forgot Password Modal */}
-      {showForgotModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 space-y-5 shadow-2xl relative border border-stone-200">
-            <button
-              onClick={() => {
-                setShowForgotModal(false)
-                setForgotSent(false)
-              }}
-              className="absolute top-5 right-5 text-stone-400 hover:text-stone-700 p-1.5 rounded-full hover:bg-stone-100 transition cursor-pointer"
-            >
-              ✕
-            </button>
-
-            <div className="w-12 h-12 rounded-2xl bg-orange-50 text-orange-600 flex items-center justify-center">
-              <LockIcon size={24} />
-            </div>
-
-            <div>
-              <h3 className="text-xl font-extrabold text-stone-900 font-heading">
-                Reset Account Password
-              </h3>
-              <p className="text-xs text-stone-500 mt-1 leading-relaxed">
-                Enter your account email to receive password reset instructions.
-              </p>
-            </div>
-
-            {forgotSent ? (
-              <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold space-y-1">
-                <div>
-                  ✓ Password reset instructions sent to{" "}
-                  <strong>{forgotEmail}</strong>.
-                </div>
-              </div>
-            ) : (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  if (forgotEmail) setForgotSent(true)
-                }}
-                className="space-y-4"
-              >
-                <input
-                  type="email"
-                  required
-                  value={forgotEmail}
-                  onChange={(e) => setForgotEmail(e.target.value)}
-                  placeholder="name@example.com"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500 bg-stone-50"
-                />
-                <button
-                  type="submit"
-                  className="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-2.5 px-4 rounded-xl text-sm transition cursor-pointer"
-                >
-                  Send Reset Link
-                </button>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
+      {/* Forgot Password Modal (Live Gmail SMTP Code & Link Flow) */}
+      <ForgotPasswordModal
+        isOpen={showForgotModal}
+        role="customer"
+        initialEmail={email.trim() || initialResetEmail || ""}
+        initialResetToken={initialResetToken}
+        onClose={() => {
+          setShowForgotModal(false)
+          if (onClearResetToken) onClearResetToken()
+        }}
+        onResetSuccess={(resetEmail) => {
+          setEmail(resetEmail)
+          setPassword("")
+          setErrorMessage(null)
+          setSuccessMessage(
+            "Password reset complete! You can now sign in with your new password.",
+          )
+          if (onClearResetToken) onClearResetToken()
+        }}
+      />
 
       {/* Footer minimal info */}
       <footer className="w-full border-t border-stone-200/60 py-6 px-4 text-center text-xs text-stone-400">

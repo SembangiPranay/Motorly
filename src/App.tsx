@@ -50,6 +50,7 @@ import ContactView from "./views/ContactView"
 
 import WhatsAppSupportFAB from "./components/WhatsAppSupportFAB"
 import CarEntranceAnimation from "./components/CarEntranceAnimation"
+import ForgotPasswordModal from "./components/ForgotPasswordModal"
 
 function getUpcomingFormattedDate(daysAhead: number): string {
   const d = new Date()
@@ -187,6 +188,41 @@ export default function App() {
       return null
     }
   })
+
+  const [resetTokenParam, setResetTokenParam] = useState<string | null>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search)
+      return params.get("resetToken")
+    } catch {
+      return null
+    }
+  })
+
+  const [resetEmailParam, setResetEmailParam] = useState<string | null>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search)
+      return params.get("email")
+    } catch {
+      return null
+    }
+  })
+
+  const handleClearResetToken = () => {
+    setResetTokenParam(null)
+    setResetEmailParam(null)
+    if (typeof window !== "undefined") {
+      try {
+        const url = new URL(window.location.href)
+        url.searchParams.delete("resetToken")
+        url.searchParams.delete("email")
+        window.history.replaceState(
+          null,
+          "",
+          url.pathname + (url.search ? url.search : ""),
+        )
+      } catch {}
+    }
+  }
 
   useEffect(() => {
     try {
@@ -1023,6 +1059,9 @@ export default function App() {
         {currentView === "auth" && (
           <AuthView
             initialMode="signin"
+            initialResetToken={resetTokenParam}
+            initialResetEmail={resetEmailParam}
+            onClearResetToken={handleClearResetToken}
             onSuccess={(_role, user) => {
               if (user) setCurrentUser(user)
 
@@ -1039,41 +1078,56 @@ export default function App() {
 
         {/* Dynamic Admin Panel View (Only accessible when verified authenticated) */}
         {currentView === "admin" && isAdminAuthenticated && (
-          <AdminView
-            cars={cars}
-            setCars={setCars}
-            bookings={bookings}
-            setBookings={setBookings}
-            targetBookingId={targetBookingId || undefined}
-            onClearTargetBookingId={handleClearTargetBooking}
-            onExitAdmin={() => {
-              handleClearTargetBooking()
-              if (typeof window !== "undefined") {
-                window.history.pushState(null, "", "/")
-              }
+          <>
+            <AdminView
+              cars={cars}
+              setCars={setCars}
+              bookings={bookings}
+              setBookings={setBookings}
+              targetBookingId={targetBookingId || undefined}
+              onClearTargetBookingId={handleClearTargetBooking}
+              onExitAdmin={() => {
+                handleClearTargetBooking()
+                if (typeof window !== "undefined") {
+                  window.history.pushState(null, "", "/")
+                }
 
-              setCurrentView("home")
-            }}
-            onLogoutAdmin={() => {
-              api.logoutAdmin()
-              handleClearTargetBooking()
+                setCurrentView("home")
+              }}
+              onLogoutAdmin={() => {
+                api.logoutAdmin()
+                handleClearTargetBooking()
 
-              setIsAdminAuthenticated(false)
+                setIsAdminAuthenticated(false)
 
-              localStorage.setItem("motorly_current_view", "home")
+                localStorage.setItem("motorly_current_view", "home")
 
-              if (typeof window !== "undefined") {
-                window.history.pushState(null, "", "/")
-              }
+                if (typeof window !== "undefined") {
+                  window.history.pushState(null, "", "/")
+                }
 
-              setCurrentView("home")
-            }}
-          />
+                setCurrentView("home")
+              }}
+            />
+            {resetTokenParam && (
+              <ForgotPasswordModal
+                isOpen={true}
+                role="admin"
+                initialEmail={resetEmailParam || "pitstopcarhire@gmail.com"}
+                initialResetToken={resetTokenParam}
+                onClose={handleClearResetToken}
+                onResetSuccess={handleClearResetToken}
+              />
+            )}
+          </>
         )}
 
         {/* Isolated Secure Executive Staff Gate */}
         {currentView === "admin" && !isAdminAuthenticated && (
           <AdminLoginGate
+            initialResetToken={resetTokenParam}
+            initialResetEmail={resetEmailParam}
+            onClearResetToken={handleClearResetToken}
             onSuccess={() => {
               setIsAdminAuthenticated(true)
 

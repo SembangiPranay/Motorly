@@ -2,6 +2,7 @@ import express from "express"
 import cors from "cors"
 import path from "node:path"
 import fs from "node:fs"
+import crypto from "node:crypto"
 import { fileURLToPath } from "node:url"
 import jwt from "jsonwebtoken"
 import bcrypt from "bcryptjs"
@@ -24,6 +25,8 @@ import {
   notifyKeysHandedOver,
   notifyReturnInspectionCompleted,
   sendContactInquiryEmails,
+  sendPasswordChangedNotification,
+  sendPasswordResetEmail,
 } from "./notifications.ts"
 
 // Load local environment files if present
@@ -191,7 +194,67 @@ async function reconcileDatabaseInvariants() {
     }
 
     // 4. Invariant: Ensure all admin accounts in database have bcrypt salted password hashes
+    //    and guarantee primary Pit Stop Gmail admin account (pitstopcarhire@gmail.com) exists
     try {
+      const primaryAdminEmail = (
+        process.env.ADMIN_EMAIL ||
+        process.env.ADMIN_GMAIL ||
+        "pitstopcarhire@gmail.com"
+      )
+        .trim()
+        .toLowerCase()
+      const primaryAdminInitialPassword =
+        process.env.ADMIN_GMAIL_PASSWORD || "Pitstop_2026"
+
+      const existingPrimaryAdmin = (await db
+        .prepare("SELECT id, email, password_hash, role FROM users WHERE LOWER(email) = ?")
+        .get(primaryAdminEmail)
+        .catch(() => null)) as any
+
+      if (!existingPrimaryAdmin) {
+        const hash = bcrypt.hashSync(primaryAdminInitialPassword, 10)
+        await db
+          .prepare(`
+            INSERT INTO users (
+              id, email, password_hash, name, phone, driver_license_num, driver_license_state, driver_license_expiry, role, vip_tier
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'admin', 'VIP')
+          `)
+          .run(
+            "usr_admin_pitstop",
+            primaryAdminEmail,
+            hash,
+            "Pit Stop Operations Admin",
+            "+356 9982 7192",
+            "ADM-PS-2026",
+            "Malta",
+            "12/2035",
+          )
+          .catch(() => {})
+        console.log(
+          `[DB Reconciliation] Provisioned primary admin account: ${primaryAdminEmail}`,
+        )
+      } else {
+        const isPlaceholderHash =
+          !existingPrimaryAdmin.password_hash ||
+          existingPrimaryAdmin.password_hash === "google-oauth-managed" ||
+          ((existingPrimaryAdmin.password_hash.startsWith("$2a$") ||
+            existingPrimaryAdmin.password_hash.startsWith("$2b$")) &&
+            bcrypt.compareSync("google-oauth-managed", existingPrimaryAdmin.password_hash))
+
+        if (isPlaceholderHash || existingPrimaryAdmin.role !== "admin") {
+          const updatedHash = isPlaceholderHash
+            ? bcrypt.hashSync(primaryAdminInitialPassword, 10)
+            : existingPrimaryAdmin.password_hash
+          await db
+            .prepare("UPDATE users SET password_hash = ?, role = 'admin', vip_tier = 'VIP' WHERE id = ?")
+            .run(updatedHash, existingPrimaryAdmin.id)
+            .catch(() => {})
+          console.log(
+            `[DB Reconciliation] Initialized credentials for primary admin ${primaryAdminEmail}`,
+          )
+        }
+      }
+
       const adminUsers = await db
         .prepare(
           "SELECT id, email, password_hash FROM users WHERE role = 'admin'",
@@ -973,15 +1036,88 @@ function safeJsonStringify(val: any, fallback: string = "[]"): string {
 }
 
 /* ==========================================
-   ADMIN AUTHENTICATION ROUTES (JWT + Passcode/Email)
+   ADMIN & PASSWORD RESET AUTHENTICATION ROUTES
    ========================================== */
 
-app.post("/api/auth/login", async (req, res) => {
-  const clientIp =
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const LEGACY_PASSCODE_ADMIN_EMAILS = new Set([
+  "admin@pitstopcarhire.com",
+  "admin@motorly.com",
+])
+
+function getClientIp(req: express.Request): string {
+  return (
     (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() ||
     req.socket.remoteAddress ||
     "127.0.0.1"
+  )
+}
 
+function sha256Hex(value: string): string {
+  return crypto.createHash("sha256").update(value).digest("hex")
+}
+
+function safeHexEqual(a: string, b: string): boolean {
+  if (!a || !b || a.length !== b.length) return false
+  try {
+    return crypto.timingSafeEqual(Buffer.from(a, "hex"), Buffer.from(b, "hex"))
+  } catch {
+    return false
+  }
+}
+
+async function verifyAndUpgradeUserPassword(
+  password: string,
+  userRow: any,
+): Promise<boolean> {
+  if (!userRow || !userRow.password_hash) return false
+  if (
+    userRow.password_hash.startsWith("$2a$") ||
+    userRow.password_hash.startsWith("$2b$")
+  ) {
+    return bcrypt.compare(password, userRow.password_hash)
+  }
+  if (password === userRow.password_hash) {
+    const upgradedHash = await bcrypt.hash(password, 10)
+    await db
+      .prepare("UPDATE users SET password_hash = ? WHERE id = ?")
+      .run(upgradedHash, userRow.id)
+      .catch(() => {})
+    return true
+  }
+  return false
+}
+
+async function issueAdminAuthResponse(
+  res: express.Response,
+  authenticatedAdmin: any,
+  fallbackEmail: string,
+  message: string,
+) {
+  const adminPayload: JwtUserPayload = {
+    userId: authenticatedAdmin?.id || "usr_admin",
+    email: authenticatedAdmin?.email || fallbackEmail,
+    name: authenticatedAdmin?.name || "Pit Stop Operations Admin",
+    role: "admin",
+    vipTier: "VIP",
+  }
+
+  const token = generateJwtToken(adminPayload, "24h")
+  try {
+    await db.prepare("INSERT INTO admin_sessions (token) VALUES (?)").run(token)
+  } catch {}
+
+  return res.json({
+    success: true,
+    token,
+    role: "admin",
+    user: adminPayload,
+    message,
+  })
+}
+
+app.post("/api/auth/login", async (req, res) => {
+  const clientIp = getClientIp(req)
   const rateCheck = checkLoginRateLimit(clientIp)
   if (!rateCheck.allowed) {
     return res.status(429).json({
@@ -990,7 +1126,9 @@ app.post("/api/auth/login", async (req, res) => {
     })
   }
 
-  const { password, email } = req.body
+  const { password, email } = req.body || {}
+  const normalizedEmail =
+    typeof email === "string" ? email.trim().toLowerCase() : ""
 
   if (!password || typeof password !== "string") {
     return res.status(400).json({
@@ -1002,95 +1140,91 @@ app.post("/api/auth/login", async (req, res) => {
   let isAuthenticated = false
   let authenticatedAdmin: any = null
 
-  // 1. Secure check: Query database admin user with salted bcrypt hash
   try {
-    const query = email
-      ? "SELECT * FROM users WHERE email = ? AND role = 'admin'"
-      : "SELECT * FROM users WHERE role = 'admin' LIMIT 1"
-    const params = email ? [email.trim().toLowerCase()] : []
-    const dbAdminUser = (await db.prepare(query).get(...params)) as any
+    if (normalizedEmail) {
+      if (!EMAIL_REGEX.test(normalizedEmail)) {
+        return res.status(400).json({
+          success: false,
+          message: "Please enter a valid administrator email address.",
+        })
+      }
 
-    if (dbAdminUser && dbAdminUser.password_hash) {
-      if (
-        dbAdminUser.password_hash.startsWith("$2a$") ||
-        dbAdminUser.password_hash.startsWith("$2b$")
-      ) {
-        isAuthenticated = await bcrypt.compare(
+      const dbAdminUser = (await db
+        .prepare("SELECT * FROM users WHERE LOWER(email) = ? AND role = 'admin'")
+        .get(normalizedEmail)) as any
+
+      if (dbAdminUser) {
+        isAuthenticated = await verifyAndUpgradeUserPassword(
           password,
-          dbAdminUser.password_hash,
+          dbAdminUser,
         )
-      } else {
-        // Upgrade any legacy hash in place
-        if (password === dbAdminUser.password_hash) {
-          isAuthenticated = true
-          const upgradedHash = await bcrypt.hash(password, 10)
-          await db
-            .prepare("UPDATE users SET password_hash = ? WHERE id = ?")
-            .run(upgradedHash, dbAdminUser.id)
-            .catch(() => {})
+        if (isAuthenticated) {
+          authenticatedAdmin = dbAdminUser
+        }
+      } else if (LEGACY_PASSCODE_ADMIN_EMAILS.has(normalizedEmail)) {
+        if (ADMIN_PASSWORD_HASH) {
+          try {
+            isAuthenticated = await bcrypt.compare(password, ADMIN_PASSWORD_HASH)
+          } catch {}
+        }
+        if (!isAuthenticated && ADMIN_PASSWORD) {
+          isAuthenticated = password === ADMIN_PASSWORD
         }
       }
-      if (isAuthenticated) {
-        authenticatedAdmin = dbAdminUser
+    } else {
+      // Legacy Master Passcode login (without email): verify against legacy passcode account or env passcode
+      const legacyAdminUser = (await db
+        .prepare(
+          "SELECT * FROM users WHERE id = 'usr_admin' OR (LOWER(email) IN ('admin@pitstopcarhire.com', 'admin@motorly.com') AND role = 'admin') LIMIT 1",
+        )
+        .get()) as any
+
+      if (legacyAdminUser) {
+        isAuthenticated = await verifyAndUpgradeUserPassword(
+          password,
+          legacyAdminUser,
+        )
+        if (isAuthenticated) {
+          authenticatedAdmin = legacyAdminUser
+        }
+      }
+
+      if (!isAuthenticated && ADMIN_PASSWORD_HASH) {
+        try {
+          isAuthenticated = await bcrypt.compare(password, ADMIN_PASSWORD_HASH)
+        } catch {}
+      }
+
+      if (!isAuthenticated && ADMIN_PASSWORD) {
+        isAuthenticated = password === ADMIN_PASSWORD
       }
     }
   } catch (dbErr: any) {
     console.warn("[Admin DB Lookup Warning]", dbErr?.message)
   }
 
-  // 2. Secure check: Verify against environment ADMIN_PASSWORD_HASH if configured
-  if (!isAuthenticated && ADMIN_PASSWORD_HASH) {
-    try {
-      isAuthenticated = await bcrypt.compare(password, ADMIN_PASSWORD_HASH)
-    } catch {}
-  }
-
-  // 3. Secure check: Verify against environment ADMIN_PASSWORD if provided
-  if (!isAuthenticated && ADMIN_PASSWORD) {
-    isAuthenticated = password === ADMIN_PASSWORD
-  }
-
   if (!isAuthenticated) {
     recordFailedLoginAttempt(clientIp)
     return res.status(401).json({
       success: false,
-      message: "Invalid administrator credentials.",
+      message: normalizedEmail
+        ? "Invalid administrator email or password."
+        : "Invalid administrator credentials.",
     })
   }
 
-  // Clear rate limit lock on success
   clearLoginAttempts(clientIp)
-
-  const adminPayload: JwtUserPayload = {
-    userId: authenticatedAdmin?.id || "usr_admin",
-    email: authenticatedAdmin?.email || email || "admin@pitstopcarhire.com",
-    name: authenticatedAdmin?.name || "Fleet Operations Admin",
-    role: "admin",
-    vipTier: "VIP",
-  }
-
-  // Cryptographically signed JWT token with 24-hour expiration
-  const token = generateJwtToken(adminPayload, "24h")
-  try {
-    await db.prepare("INSERT INTO admin_sessions (token) VALUES (?)").run(token)
-  } catch (sessErr: any) {}
-
-  return res.json({
-    success: true,
-    token,
-    role: "admin",
-    user: adminPayload,
-    message: "Admin authenticated successfully with JWT.",
-  })
+  return issueAdminAuthResponse(
+    res,
+    authenticatedAdmin,
+    normalizedEmail || "pitstopcarhire@gmail.com",
+    "Admin authenticated successfully with JWT.",
+  )
 })
 
-// POST Dedicated Google / Gmail Administrator Authentication
+// POST Admin Gmail + Password Authentication (requires password verification; never passwordless)
 app.post("/api/auth/google-admin-login", async (req, res) => {
-  const clientIp =
-    (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() ||
-    req.socket.remoteAddress ||
-    "127.0.0.1"
-
+  const clientIp = getClientIp(req)
   const rateCheck = checkLoginRateLimit(clientIp)
   if (!rateCheck.allowed) {
     return res.status(429).json({
@@ -1099,7 +1233,7 @@ app.post("/api/auth/google-admin-login", async (req, res) => {
     })
   }
 
-  const { email, credential } = req.body
+  const { email, password } = req.body || {}
 
   if (!email || typeof email !== "string") {
     return res.status(400).json({
@@ -1109,97 +1243,49 @@ app.post("/api/auth/google-admin-login", async (req, res) => {
   }
 
   const normalizedEmail = email.trim().toLowerCase()
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-  if (!emailRegex.test(normalizedEmail)) {
+  if (!EMAIL_REGEX.test(normalizedEmail)) {
     return res.status(400).json({
       success: false,
       message: "Please enter a valid email address.",
     })
   }
 
-  // Whitelisted authorized administrator accounts
-  const authorizedGmails = [
-    "nanikoushik96@gmail.com",
-    "pitstopcarhire@gmail.com",
-    "admin@pitstopcarhire.com",
-    process.env.ADMIN_GMAIL?.toLowerCase(),
-    process.env.ADMIN_EMAIL?.toLowerCase(),
-  ].filter(Boolean) as string[]
-
-  let isAuthorized = authorizedGmails.some(
-    (authEmail) => authEmail.toLowerCase() === normalizedEmail,
-  )
-
-  let adminUser: any = null
-
-  // Verify against database users
-  try {
-    const dbUser = (await db
-      .prepare("SELECT * FROM users WHERE LOWER(email) = ?")
-      .get(normalizedEmail)) as any
-
-    if (dbUser) {
-      if (dbUser.role === "admin") {
-        isAuthorized = true
-        adminUser = dbUser
-      }
-    } else if (isAuthorized) {
-      // Auto-provision admin user profile in DB if in whitelist
-      const newAdminId = `usr_admin_${Date.now()}`
-      await db
-        .prepare(`
-          INSERT INTO users (id, email, password_hash, name, phone, role, vip_tier)
-          VALUES (?, ?, ?, ?, ?, 'admin', 'VIP')
-        `)
-        .run(
-          newAdminId,
-          normalizedEmail,
-          "google-oauth-managed",
-          normalizedEmail === "nanikoushik96@gmail.com" ? "Nani Koushik (Admin)" : "Fleet Operations Director",
-          "+1 (800) 555-0199",
-        )
-        .catch(() => {})
-      adminUser = {
-        id: newAdminId,
-        email: normalizedEmail,
-        name: normalizedEmail === "nanikoushik96@gmail.com" ? "Nani Koushik (Admin)" : "Fleet Operations Director",
-        role: "admin",
-      }
-    }
-  } catch (err: any) {
-    console.warn("[Admin Gmail Auth DB Check]", err?.message)
+  if (!password || typeof password !== "string") {
+    return res.status(400).json({
+      success: false,
+      message: "Administrator password is required.",
+    })
   }
 
-  if (!isAuthorized) {
+  const adminUser = (await db
+    .prepare("SELECT * FROM users WHERE LOWER(email) = ? AND role = 'admin'")
+    .get(normalizedEmail)
+    .catch(() => null)) as any
+
+  if (!adminUser) {
     recordFailedLoginAttempt(clientIp)
     return res.status(403).json({
       success: false,
-      message: `Access denied. "${normalizedEmail}" is not authorized for Fleet Administration. Please sign in with an authorized admin account.`,
+      message: `Access denied. "${normalizedEmail}" is not authorized for Fleet Administration.`,
+    })
+  }
+
+  const isValid = await verifyAndUpgradeUserPassword(password, adminUser)
+  if (!isValid) {
+    recordFailedLoginAttempt(clientIp)
+    return res.status(401).json({
+      success: false,
+      message: "Invalid administrator email or password.",
     })
   }
 
   clearLoginAttempts(clientIp)
-
-  const adminPayload: JwtUserPayload = {
-    userId: adminUser?.id || "usr_admin",
-    email: normalizedEmail,
-    name: adminUser?.name || (normalizedEmail === "nanikoushik96@gmail.com" ? "Nani Koushik (Studio Director)" : "Fleet Operations Director"),
-    role: "admin",
-    vipTier: "VIP",
-  }
-
-  const token = generateJwtToken(adminPayload, "24h")
-  try {
-    await db.prepare("INSERT INTO admin_sessions (token) VALUES (?)").run(token)
-  } catch (sessErr: any) {}
-
-  return res.json({
-    success: true,
-    token,
-    role: "admin",
-    user: adminPayload,
-    message: "Google Administrator authentication verified successfully.",
-  })
+  return issueAdminAuthResponse(
+    res,
+    adminUser,
+    normalizedEmail,
+    "Admin authenticated successfully via email.",
+  )
 })
 
 app.post("/api/auth/verify", async (req, res) => {
@@ -1217,80 +1303,434 @@ app.post("/api/auth/verify", async (req, res) => {
   return res.json({ authenticated: true, role: "admin", user: decoded })
 })
 
-// Change Admin Passcode / Password
-app.post("/api/auth/change-admin-password", requireAdmin, async (req, res) => {
-  const { currentPassword, newPassword } = req.body
+// Change Admin Passcode / Password (scoped to authenticated admin user)
+app.post(
+  "/api/auth/change-admin-password",
+  requireAdmin,
+  async (req: express.Request & { user?: JwtUserPayload }, res) => {
+    const { currentPassword, newPassword } = req.body || {}
 
-  if (!currentPassword || !newPassword) {
-    return res.status(400).json({
-      success: false,
-      message: "Both current password and new password are required.",
-    })
-  }
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({
+        success: false,
+        message: "Both current password and new password are required.",
+      })
+    }
 
-  if (typeof newPassword !== "string" || newPassword.trim().length < 4) {
-    return res.status(400).json({
-      success: false,
-      message: "New password must be at least 4 characters.",
-    })
-  }
+    if (typeof newPassword !== "string" || newPassword.trim().length < 4) {
+      return res.status(400).json({
+        success: false,
+        message: "New password must be at least 4 characters.",
+      })
+    }
 
-  // 1. Verify current password
-  let isCurrentValid = false
-  const adminUser = (await db
-    .prepare("SELECT * FROM users WHERE role = 'admin' LIMIT 1")
-    .get()) as any
+    let adminUser: any = null
+    if (req.user?.userId) {
+      adminUser = await db
+        .prepare("SELECT * FROM users WHERE id = ? AND role = 'admin'")
+        .get(req.user.userId)
+        .catch(() => null)
+    }
+    if (!adminUser && req.user?.email) {
+      adminUser = await db
+        .prepare("SELECT * FROM users WHERE LOWER(email) = ? AND role = 'admin'")
+        .get(req.user.email.trim().toLowerCase())
+        .catch(() => null)
+    }
+    if (!adminUser) {
+      adminUser = await db
+        .prepare("SELECT * FROM users WHERE role = 'admin' LIMIT 1")
+        .get()
+        .catch(() => null)
+    }
 
-  if (adminUser && adminUser.password_hash) {
+    let isCurrentValid = await verifyAndUpgradeUserPassword(
+      currentPassword,
+      adminUser,
+    )
+
     if (
-      adminUser.password_hash.startsWith("$2a$") ||
-      adminUser.password_hash.startsWith("$2b$")
+      !isCurrentValid &&
+      ADMIN_PASSWORD &&
+      (!adminUser ||
+        adminUser.id === "usr_admin" ||
+        LEGACY_PASSCODE_ADMIN_EMAILS.has(
+          String(adminUser.email || "").toLowerCase(),
+        ))
     ) {
-      isCurrentValid = await bcrypt.compare(
-        currentPassword,
-        adminUser.password_hash,
-      )
-    } else {
-      isCurrentValid = currentPassword === adminUser.password_hash
+      isCurrentValid = currentPassword === ADMIN_PASSWORD
     }
-  }
 
-  if (!isCurrentValid && ADMIN_PASSWORD) {
-    isCurrentValid = currentPassword === ADMIN_PASSWORD
-  }
+    if (!isCurrentValid) {
+      return res.status(401).json({
+        success: false,
+        message: "Current password does not match.",
+      })
+    }
 
-  if (!isCurrentValid) {
-    return res.status(401).json({
+    const newHash = await bcrypt.hash(newPassword.trim(), 10)
+
+    try {
+      if (adminUser?.id) {
+        await db
+          .prepare("UPDATE users SET password_hash = ? WHERE id = ?")
+          .run(newHash, adminUser.id)
+      } else {
+        await db
+          .prepare("UPDATE users SET password_hash = ? WHERE role = 'admin'")
+          .run(newHash)
+      }
+
+      if (adminUser?.email && EMAIL_REGEX.test(adminUser.email)) {
+        sendPasswordChangedNotification(db, {
+          email: adminUser.email,
+          name: adminUser.name,
+          role: "admin",
+        }).catch(() => {})
+      }
+
+      console.log(
+        `[Admin Security] Admin password updated for ${adminUser?.email || "admin"}.`,
+      )
+      return res.json({
+        success: true,
+        message: "Admin password updated successfully.",
+      })
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        message: "Database update failed: " + err.message,
+      })
+    }
+  },
+)
+
+/* ==========================================
+   FORGOT PASSWORD & RESET FLOW (Admin & Customer via Gmail SMTP)
+   ========================================== */
+
+app.post("/api/auth/forgot-password", async (req, res) => {
+  const clientIp = getClientIp(req)
+  const rateCheck = checkLoginRateLimit(`forgot:${clientIp}`, 8, 15 * 60 * 1000)
+  if (!rateCheck.allowed) {
+    return res.status(429).json({
       success: false,
-      message: "Current password does not match.",
+      message: `Too many password reset requests. Please wait ${rateCheck.retryAfter} seconds and try again.`,
     })
   }
 
-  // 2. Hash new password with bcrypt
-  const newHash = await bcrypt.hash(newPassword.trim(), 10)
+  const { email, role: rawRole } = req.body || {}
+  const role: "admin" | "customer" =
+    rawRole === "admin" ? "admin" : "customer"
 
-  // 3. Update database
+  if (!email || typeof email !== "string" || !EMAIL_REGEX.test(email.trim())) {
+    return res.status(400).json({
+      success: false,
+      message: "Please enter a valid email address.",
+    })
+  }
+
+  const normalizedEmail = email.trim().toLowerCase()
+
   try {
-    if (db.isSupabase && db.pool) {
-      await db.pool.query(
-        "UPDATE users SET password_hash = $1 WHERE role = 'admin'",
-        [newHash],
-      )
-    } else {
-      await db
-        .prepare("UPDATE users SET password_hash = ? WHERE role = 'admin'")
-        .run(newHash)
+    const user = (await db
+      .prepare("SELECT * FROM users WHERE LOWER(email) = ? AND role = ?")
+      .get(normalizedEmail, role)) as any
+
+    if (!user) {
+      if (role === "admin") {
+        recordFailedLoginAttempt(`forgot:${clientIp}`, 8, 15 * 60 * 1000)
+        return res.status(404).json({
+          success: false,
+          message: `No administrator account found for "${normalizedEmail}".`,
+        })
+      }
+      // Generic response for customers to prevent email enumeration
+      return res.json({
+        success: true,
+        expiresInMinutes: 15,
+        message:
+          "If an account exists for this email, a verification code and reset link have been sent.",
+      })
     }
 
-    console.log("[Admin Security] Admin password updated successfully.")
+    const resetToken = crypto.randomBytes(32).toString("hex")
+    const otpCode = String(crypto.randomInt(100000, 1000000))
+    const tokenHash = sha256Hex(resetToken)
+    const otpHash = sha256Hex(otpCode)
+    const expiresInMinutes = 15
+    const expiresAt = new Date(
+      Date.now() + expiresInMinutes * 60 * 1000,
+    ).toISOString()
+    const resetId = `rst_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`
+    const nowIso = new Date().toISOString()
+
+    // Invalidate any previous unused reset requests for this user & role
+    await db
+      .prepare(
+        "UPDATE password_resets SET used_at = ? WHERE user_id = ? AND role = ? AND used_at IS NULL",
+      )
+      .run(nowIso, user.id, role)
+      .catch(() => {})
+
+    await db
+      .prepare(`
+        INSERT INTO password_resets (id, user_id, email, role, token_hash, otp_hash, expires_at, attempts)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 0)
+      `)
+      .run(resetId, user.id, normalizedEmail, role, tokenHash, otpHash, expiresAt)
+
+    const originHeader =
+      typeof req.headers.origin === "string" &&
+      req.headers.origin.startsWith("http")
+        ? req.headers.origin
+        : ""
+    const fwdProto =
+      typeof req.headers["x-forwarded-proto"] === "string"
+        ? req.headers["x-forwarded-proto"].split(",")[0].trim()
+        : ""
+    const fwdHost =
+      (typeof req.headers["x-forwarded-host"] === "string"
+        ? req.headers["x-forwarded-host"].split(",")[0].trim()
+        : "") || (typeof req.headers.host === "string" ? req.headers.host : "")
+    const hostHeader = fwdHost ? `${fwdProto || req.protocol || "https"}://${fwdHost}` : ""
+    const baseUrl = (
+      originHeader ||
+      process.env.APP_URL ||
+      hostHeader ||
+      "http://localhost:3000"
+    ).replace(/\/$/, "")
+
+    const viewParam = role === "admin" ? "admin" : "auth"
+    const resetUrl = `${baseUrl}/?view=${viewParam}&resetToken=${encodeURIComponent(resetToken)}&email=${encodeURIComponent(normalizedEmail)}`
+
+    const mailRes = await sendPasswordResetEmail(db, {
+      email: normalizedEmail,
+      name: user.name,
+      role,
+      otpCode,
+      resetUrl,
+      expiresInMinutes,
+    })
+
+    if (!mailRes.sent) {
+      // Clean up unusable reset row so user can retry immediately
+      await db
+        .prepare("DELETE FROM password_resets WHERE id = ?")
+        .run(resetId)
+        .catch(() => {})
+      return res.status(502).json({
+        success: false,
+        message:
+          mailRes.error ||
+          mailRes.reason ||
+          "Failed to dispatch password reset email via Gmail SMTP.",
+      })
+    }
+
     return res.json({
       success: true,
-      message: "Admin password updated successfully.",
+      expiresInMinutes,
+      message: `A 6-digit verification code and reset link have been sent to ${normalizedEmail}.`,
     })
   } catch (err: any) {
+    console.error("[Forgot Password Error]", err?.message)
     return res.status(500).json({
       success: false,
-      message: "Database update failed: " + err.message,
+      message: "Failed to process password reset request.",
+    })
+  }
+})
+
+app.post("/api/auth/verify-reset-token", async (req, res) => {
+  const { token, role } = req.body || {}
+  if (!token || typeof token !== "string") {
+    return res.status(400).json({
+      valid: false,
+      message: "Reset token is required.",
+    })
+  }
+
+  try {
+    const tokenHash = sha256Hex(token.trim())
+    const record = (await db
+      .prepare(
+        role
+          ? "SELECT * FROM password_resets WHERE token_hash = ? AND role = ? AND used_at IS NULL LIMIT 1"
+          : "SELECT * FROM password_resets WHERE token_hash = ? AND used_at IS NULL LIMIT 1",
+      )
+      .get(...(role ? [tokenHash, role] : [tokenHash]))) as any
+
+    if (!record) {
+      return res.status(400).json({
+        valid: false,
+        message: "This password reset link is invalid or has already been used.",
+      })
+    }
+
+    if (Date.now() > Date.parse(record.expires_at)) {
+      return res.status(400).json({
+        valid: false,
+        message: "This password reset link has expired. Please request a new one.",
+      })
+    }
+
+    return res.json({
+      valid: true,
+      email: record.email,
+      role: record.role,
+    })
+  } catch {
+    return res.status(500).json({
+      valid: false,
+      message: "Unable to verify reset token.",
+    })
+  }
+})
+
+app.post("/api/auth/reset-password", async (req, res) => {
+  const clientIp = getClientIp(req)
+  const { email, code, token, newPassword, role: rawRole } = req.body || {}
+  const role: "admin" | "customer" =
+    rawRole === "admin" ? "admin" : "customer"
+
+  if (typeof newPassword !== "string" || newPassword.trim().length < 6) {
+    return res.status(400).json({
+      success: false,
+      message: "New password must be at least 6 characters long.",
+    })
+  }
+
+  try {
+    let record: any = null
+
+    if (token && typeof token === "string" && token.trim()) {
+      const tokenHash = sha256Hex(token.trim())
+      record = (await db
+        .prepare(
+          rawRole
+            ? "SELECT * FROM password_resets WHERE token_hash = ? AND role = ? AND used_at IS NULL LIMIT 1"
+            : "SELECT * FROM password_resets WHERE token_hash = ? AND used_at IS NULL LIMIT 1",
+        )
+        .get(...(rawRole ? [tokenHash, role] : [tokenHash]))) as any
+
+      if (!record) {
+        return res.status(400).json({
+          success: false,
+          message: "This reset link is invalid or has already been used.",
+        })
+      }
+    } else if (
+      email &&
+      typeof email === "string" &&
+      code &&
+      typeof code === "string"
+    ) {
+      const normalizedEmail = email.trim().toLowerCase()
+      const cleanCode = code.trim()
+      if (!/^\d{6}$/.test(cleanCode)) {
+        return res.status(400).json({
+          success: false,
+          message: "Please enter the 6-digit verification code from your email.",
+        })
+      }
+
+      record = (await db
+        .prepare(
+          "SELECT * FROM password_resets WHERE LOWER(email) = ? AND role = ? AND used_at IS NULL ORDER BY created_at DESC LIMIT 1",
+        )
+        .get(normalizedEmail, role)) as any
+
+      if (!record) {
+        return res.status(400).json({
+          success: false,
+          message:
+            "No active password reset request found for this email. Please request a new code.",
+        })
+      }
+
+      if (Number(record.attempts || 0) >= 5) {
+        return res.status(429).json({
+          success: false,
+          message:
+            "Too many incorrect verification code attempts. Please request a new code.",
+        })
+      }
+
+      if (Date.now() > Date.parse(record.expires_at)) {
+        return res.status(400).json({
+          success: false,
+          message: "This verification code has expired. Please request a new one.",
+        })
+      }
+
+      const providedOtpHash = sha256Hex(cleanCode)
+      if (!safeHexEqual(providedOtpHash, record.otp_hash)) {
+        await db
+          .prepare("UPDATE password_resets SET attempts = attempts + 1 WHERE id = ?")
+          .run(record.id)
+          .catch(() => {})
+        return res.status(400).json({
+          success: false,
+          message: "Invalid 6-digit verification code.",
+        })
+      }
+    } else {
+      return res.status(400).json({
+        success: false,
+        message: "Provide either a valid reset link token or your email and 6-digit code.",
+      })
+    }
+
+    if (Date.now() > Date.parse(record.expires_at)) {
+      return res.status(400).json({
+        success: false,
+        message: "This password reset request has expired. Please request a new one.",
+      })
+    }
+
+    const hashedPassword = await bcrypt.hash(newPassword.trim(), 10)
+    const nowIso = new Date().toISOString()
+
+    await db
+      .prepare("UPDATE users SET password_hash = ? WHERE id = ?")
+      .run(hashedPassword, record.user_id)
+
+    await db
+      .prepare("UPDATE password_resets SET used_at = ? WHERE id = ?")
+      .run(nowIso, record.id)
+
+    if (record.role === "customer") {
+      await db
+        .prepare("DELETE FROM customer_sessions WHERE user_id = ?")
+        .run(record.user_id)
+        .catch(() => {})
+    }
+
+    clearLoginAttempts(clientIp)
+
+    const userRow = (await db
+      .prepare("SELECT name, email, role FROM users WHERE id = ?")
+      .get(record.user_id)
+      .catch(() => null)) as any
+
+    sendPasswordChangedNotification(db, {
+      email: userRow?.email || record.email,
+      name: userRow?.name,
+      role: record.role,
+    }).catch(() => {})
+
+    return res.json({
+      success: true,
+      email: record.email,
+      role: record.role,
+      message: "Password reset successfully! You can now sign in with your new password.",
+    })
+  } catch (err: any) {
+    console.error("[Reset Password Error]", err?.message)
+    return res.status(500).json({
+      success: false,
+      message: "Failed to reset password.",
     })
   }
 })
@@ -1327,7 +1767,7 @@ app.post("/api/auth/register", async (req, res) => {
 
   const normalizedEmail = email.trim().toLowerCase()
   const existingUser = await db
-    .prepare("SELECT id FROM users WHERE email = ?")
+    .prepare("SELECT id FROM users WHERE LOWER(email) = ?")
     .get(normalizedEmail)
   if (existingUser) {
     return res.status(409).json({
@@ -1399,7 +1839,7 @@ app.post("/api/auth/customer-login", async (req, res) => {
 
   const normalizedEmail = email.trim().toLowerCase()
   const user = (await db
-    .prepare("SELECT * FROM users WHERE email = ?")
+    .prepare("SELECT * FROM users WHERE LOWER(email) = ?")
     .get(normalizedEmail)) as any
 
   if (!user) {
@@ -1409,21 +1849,7 @@ app.post("/api/auth/customer-login", async (req, res) => {
   }
 
   // Verify password with bcrypt (with auto-upgrade for any legacy plaintext)
-  let isPasswordValid = false
-  if (
-    user.password_hash.startsWith("$2a$") ||
-    user.password_hash.startsWith("$2b$")
-  ) {
-    isPasswordValid = await bcrypt.compare(password, user.password_hash)
-  } else {
-    if (user.password_hash === password) {
-      isPasswordValid = true
-      const upgradedHash = await bcrypt.hash(password, 10)
-      await db
-        .prepare("UPDATE users SET password_hash = ? WHERE id = ?")
-        .run(upgradedHash, user.id)
-    }
-  }
+  const isPasswordValid = await verifyAndUpgradeUserPassword(password, user)
 
   if (!isPasswordValid) {
     return res

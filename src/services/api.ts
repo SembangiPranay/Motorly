@@ -383,7 +383,7 @@ class ApiService {
     }
   }
 
-  async adminGoogleLogin(email: string, credential?: string): Promise<{
+  async adminGoogleLogin(email: string, password: string): Promise<{
     success: boolean
     token?: string
     role?: string
@@ -395,7 +395,7 @@ class ApiService {
         "/auth/google-admin-login",
         {
           method: "POST",
-          body: JSON.stringify({ email, credential }),
+          body: JSON.stringify({ email, password }),
         },
         "admin",
       )
@@ -406,7 +406,7 @@ class ApiService {
           message:
             data?.message ||
             data?.error ||
-            `Google Admin authentication failed (HTTP ${res.status}).`,
+            `Admin email authentication failed (HTTP ${res.status}).`,
         }
       }
       if (data.token) {
@@ -420,6 +420,97 @@ class ApiService {
       return {
         success: false,
         message: err.message || "Network error connecting to fleet authorization server.",
+      }
+    }
+  }
+
+  async forgotPassword(
+    email: string,
+    role: "admin" | "customer" = "customer",
+  ): Promise<{
+    success: boolean
+    expiresInMinutes?: number
+    message?: string
+  }> {
+    try {
+      const res = await this.request("/auth/forgot-password", {
+        method: "POST",
+        body: JSON.stringify({ email, role }),
+      })
+      const data = await this.safeJson(res, null)
+      if (!res.ok || !data) {
+        return {
+          success: false,
+          message:
+            data?.message ||
+            data?.error ||
+            `Failed to send reset instructions (HTTP ${res.status}).`,
+        }
+      }
+      return data
+    } catch (err: any) {
+      return {
+        success: false,
+        message: err?.message || "Network error sending password reset email.",
+      }
+    }
+  }
+
+  async verifyResetToken(
+    token: string,
+    role?: "admin" | "customer",
+  ): Promise<{ valid: boolean; email?: string; role?: string; message?: string }> {
+    try {
+      const res = await this.request("/auth/verify-reset-token", {
+        method: "POST",
+        body: JSON.stringify({ token, role }),
+      })
+      const data = await this.safeJson(res, null)
+      if (!res.ok || !data) {
+        return {
+          valid: false,
+          message:
+            data?.message || "This reset link is invalid or has expired.",
+        }
+      }
+      return data
+    } catch {
+      return { valid: false, message: "Network error verifying reset link." }
+    }
+  }
+
+  async resetPassword(payload: {
+    email?: string
+    code?: string
+    token?: string
+    newPassword: string
+    role: "admin" | "customer"
+  }): Promise<{
+    success: boolean
+    email?: string
+    role?: string
+    message?: string
+  }> {
+    try {
+      const res = await this.request("/auth/reset-password", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      })
+      const data = await this.safeJson(res, null)
+      if (!res.ok || !data) {
+        return {
+          success: false,
+          message:
+            data?.message ||
+            data?.error ||
+            `Password reset failed (HTTP ${res.status}).`,
+        }
+      }
+      return data
+    } catch (err: any) {
+      return {
+        success: false,
+        message: err?.message || "Network error resetting password.",
       }
     }
   }

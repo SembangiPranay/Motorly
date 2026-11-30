@@ -576,3 +576,93 @@ export async function sendContactInquiryEmails(
 
   return { admin, customer }
 }
+
+export async function sendPasswordResetEmail(
+  db: DbExecutor,
+  params: {
+    email: string
+    name?: string
+    role: "admin" | "customer"
+    otpCode: string
+    resetUrl: string
+    expiresInMinutes: number
+  },
+): Promise<EmailSendResult> {
+  const adminCfg = await getAdminNotificationConfig(db)
+  const displayName = params.name || (params.role === "admin" ? "Fleet Administrator" : "Valued Customer")
+  const isAdmin = params.role === "admin"
+
+  const subject = isAdmin
+    ? `Pit Stop Car Hire – Admin Password Reset Code (${params.otpCode})`
+    : `Pit Stop Car Hire – Password Reset Code (${params.otpCode})`
+
+  const text = [
+    `Hello ${displayName},`,
+    "",
+    `We received a request to reset the ${isAdmin ? "Admin Console" : "Customer Portal"} password for ${params.email}.`,
+    "",
+    `Your 6-digit verification code: ${params.otpCode}`,
+    `Or reset directly using this link: ${params.resetUrl}`,
+    "",
+    `This code and link expire in ${params.expiresInMinutes} minutes.`,
+    "If you did not request a password reset, please ignore this email or contact support.",
+  ].join("\n")
+
+  return sendEmail({
+    to: params.email,
+    replyTo: adminCfg.primaryEmail,
+    subject,
+    text,
+    html: renderEmailShell({
+      badge: isAdmin ? "Admin Security • Password Reset" : "Account Security • Password Reset",
+      badgeColor: isAdmin ? "#DC2626" : "#F97316",
+      title: "Password Reset Request",
+      subtitle: `Use the 6-digit verification code below or click the button to reset your ${
+        isAdmin ? "Admin Console" : "Pit Stop account"
+      } password.`,
+      rows: [
+        { label: "Account Email", value: params.email },
+        { label: "Portal", value: isAdmin ? "Fleet Operations Admin Console" : "Customer Portal" },
+        { label: "Verification Code", value: params.otpCode },
+        { label: "Expires In", value: `${params.expiresInMinutes} minutes` },
+      ],
+      note: `Verification Code: ${params.otpCode} — Enter this 6-digit code in the reset dialog, or click the button below. If you did not request this change, you can safely ignore this message.`,
+      ctaLabel: "Reset Password Now",
+      ctaUrl: params.resetUrl,
+    }),
+  })
+}
+
+export async function sendPasswordChangedNotification(
+  db: DbExecutor,
+  params: {
+    email: string
+    name?: string
+    role: "admin" | "customer"
+  },
+): Promise<EmailSendResult> {
+  const adminCfg = await getAdminNotificationConfig(db)
+  const displayName = params.name || (params.role === "admin" ? "Fleet Administrator" : "Valued Customer")
+  const isAdmin = params.role === "admin"
+  const timestamp = new Date().toISOString()
+
+  return sendEmail({
+    to: params.email,
+    replyTo: adminCfg.primaryEmail,
+    subject: isAdmin
+      ? "Pit Stop Car Hire – Admin Password Updated"
+      : "Pit Stop Car Hire – Your Password Was Changed",
+    text: `Hello ${displayName},\n\nThe ${isAdmin ? "Admin Console" : "Customer Portal"} password for ${params.email} was updated on ${timestamp}.\n\nIf you did not authorize this change, contact ${adminCfg.primaryEmail} or ${adminCfg.contactPhone} immediately.`,
+    html: renderEmailShell({
+      badge: "Security Notice",
+      badgeColor: "#16A34A",
+      title: "Password Successfully Updated",
+      subtitle: `Your ${isAdmin ? "Admin Console" : "Pit Stop account"} password has been reset.`,
+      rows: [
+        { label: "Account Email", value: params.email },
+        { label: "Updated At", value: timestamp },
+      ],
+      note: "If you did not perform this password reset, secure your account immediately and contact Pit Stop Car Hire support.",
+    }),
+  })
+}

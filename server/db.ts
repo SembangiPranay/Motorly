@@ -668,6 +668,22 @@ async function initSupabaseTables(pool: pg.Pool) {
     );
   `)
 
+  // 8. Password Resets (Single-use hashed OTP & reset token store)
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS password_resets (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      email TEXT NOT NULL,
+      role TEXT NOT NULL,
+      token_hash TEXT NOT NULL,
+      otp_hash TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      used_at TEXT,
+      attempts INTEGER DEFAULT 0,
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    );
+  `)
+
   // Foreign Key Relationships (connecting the schema visualizer)
   await pool.query(`
     DO $$
@@ -717,6 +733,8 @@ async function initSupabaseTables(pool: pg.Pool) {
     CREATE INDEX IF NOT EXISTS idx_bookings_status ON bookings(status);
     CREATE INDEX IF NOT EXISTS idx_vehicles_status ON vehicles(status);
     CREATE INDEX IF NOT EXISTS idx_maintenance_car_id ON maintenance_logs(car_id);
+    CREATE INDEX IF NOT EXISTS idx_password_resets_email_role ON password_resets(LOWER(email), role);
+    CREATE INDEX IF NOT EXISTS idx_password_resets_token_hash ON password_resets(token_hash);
   `)
 
   // Ensure price_per_month exists on vehicles in SQLite (local dev only)
@@ -939,12 +957,28 @@ function initSqliteTables() {
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
+    -- 8. Password Resets Table (Single-use hashed OTP & reset token store)
+    CREATE TABLE IF NOT EXISTS password_resets (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      email TEXT NOT NULL,
+      role TEXT NOT NULL,
+      token_hash TEXT NOT NULL,
+      otp_hash TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      used_at TEXT,
+      attempts INTEGER DEFAULT 0,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
     CREATE INDEX IF NOT EXISTS idx_bookings_customer_email ON bookings(customer_email);
     CREATE INDEX IF NOT EXISTS idx_bookings_user_id ON bookings(user_id);
     CREATE INDEX IF NOT EXISTS idx_bookings_matched_car ON bookings(matched_car_id);
     CREATE INDEX IF NOT EXISTS idx_bookings_status ON bookings(status);
     CREATE INDEX IF NOT EXISTS idx_vehicles_status ON vehicles(status);
     CREATE INDEX IF NOT EXISTS idx_maintenance_car_id ON maintenance_logs(car_id);
+    CREATE INDEX IF NOT EXISTS idx_password_resets_email_role ON password_resets(LOWER(email), role);
+    CREATE INDEX IF NOT EXISTS idx_password_resets_token_hash ON password_resets(token_hash);
   `)
 
   // Ensure price_per_month exists on vehicles in SQLite
@@ -1644,23 +1678,52 @@ function seedBookings() {
 
 function seedUsers() {
   if (!sqlite) return
+  const insertStmt = sqlite.prepare(`
+    INSERT INTO users (
+      id, email, password_hash, name, phone, driver_license_num, driver_license_state, driver_license_expiry, role, vip_tier
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `)
+
   const adminExists = sqlite
     .prepare("SELECT id FROM users WHERE role = 'admin' LIMIT 1")
     .get()
   if (!adminExists) {
-    const insertStmt = sqlite.prepare(`
-      INSERT INTO users (
-        id, email, password_hash, name, phone, driver_license_num, driver_license_state, driver_license_expiry, role, vip_tier
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `)
     insertStmt.run(
       "usr_admin",
       "admin@pitstopcarhire.com",
       bcrypt.hashSync(process.env.ADMIN_PASSWORD || "0709", 10),
       "Fleet Operations Admin",
-      "+1 (800) 555-0199",
-      "ADM-9901-FL",
-      "Florida",
+      "+356 9982 7192",
+      "ADM-9901-MT",
+      "Malta",
+      "12/2035",
+      "admin",
+      "VIP",
+    )
+  }
+
+  const primaryAdminEmail = (
+    process.env.ADMIN_EMAIL ||
+    process.env.ADMIN_GMAIL ||
+    "pitstopcarhire@gmail.com"
+  )
+    .trim()
+    .toLowerCase()
+  const primaryAdminPassword =
+    process.env.ADMIN_GMAIL_PASSWORD || "Pitstop_2026"
+
+  const gmailAdminExists = sqlite
+    .prepare("SELECT id FROM users WHERE LOWER(email) = ?")
+    .get(primaryAdminEmail)
+  if (!gmailAdminExists) {
+    insertStmt.run(
+      "usr_admin_pitstop",
+      primaryAdminEmail,
+      bcrypt.hashSync(primaryAdminPassword, 10),
+      "Pit Stop Operations Admin",
+      "+356 9982 7192",
+      "ADM-PS-2026",
+      "Malta",
       "12/2035",
       "admin",
       "VIP",

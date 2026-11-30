@@ -6,13 +6,13 @@ import fs from "node:fs";
 import http from "node:http";
 import nodeCrypto from "crypto";
 import net from "node:net";
+import crypto$1 from "node:crypto";
 import urllib, { fileURLToPath } from "node:url";
 import os from "node:os";
 import util from "node:util";
 import https from "node:https";
 import { PassThrough, Stream, Transform, finished, pipeline } from "node:stream";
 import dns from "node:dns";
-import crypto$1 from "node:crypto";
 import tls from "node:tls";
 import { spawn } from "node:child_process";
 //#region \0rolldown/runtime.js
@@ -1177,40 +1177,11 @@ var require_statuses = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* Module dependencies.
 	* @private
 	*/
+	var codes = require_codes();
 	/**
 	* Module exports.
 	* @public
 	*/
-	/**
-	* Create a map of message to status code.
-	* @private
-	*/
-	/**
-	* Create a list of all status codes.
-	* @private
-	*/
-	/**
-	* Get the status code for given message.
-	* @private
-	*/
-	/**
-	* Get the status message for given code.
-	* @private
-	*/
-	/**
-	* Get the status code.
-	*
-	* Given a number, this will throw if it is not a known status
-	* code, otherwise the code will be returned. Given a string,
-	* the string will be parsed for a number and return the code
-	* if valid, otherwise will lookup the code assuming this is
-	* the status message.
-	*
-	* @param {string|number} code
-	* @returns {number}
-	* @public
-	*/
-	var codes = require_codes();
 	module.exports = status;
 	status.message = codes;
 	status.code = createMessageToStatusCodeMap(codes);
@@ -1234,6 +1205,10 @@ var require_statuses = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		503: true,
 		504: true
 	};
+	/**
+	* Create a map of message to status code.
+	* @private
+	*/
 	function createMessageToStatusCodeMap(codes) {
 		var map = {};
 		Object.keys(codes).forEach(function forEachCode(code) {
@@ -1243,20 +1218,45 @@ var require_statuses = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		});
 		return map;
 	}
+	/**
+	* Create a list of all status codes.
+	* @private
+	*/
 	function createStatusCodeList(codes) {
 		return Object.keys(codes).map(function mapCode(code) {
 			return Number(code);
 		});
 	}
+	/**
+	* Get the status code for given message.
+	* @private
+	*/
 	function getStatusCode(message) {
 		var msg = message.toLowerCase();
 		if (!Object.prototype.hasOwnProperty.call(status.code, msg)) throw new Error("invalid status message: \"" + message + "\"");
 		return status.code[msg];
 	}
+	/**
+	* Get the status message for given code.
+	* @private
+	*/
 	function getStatusMessage(code) {
 		if (!Object.prototype.hasOwnProperty.call(status.message, code)) throw new Error("invalid status code: " + code);
 		return status.message[code];
 	}
+	/**
+	* Get the status code.
+	*
+	* Given a number, this will throw if it is not a known status
+	* code, otherwise the code will be returned. Given a string,
+	* the string will be parsed for a number and return the code
+	* if valid, otherwise will lookup the code assuming this is
+	* the status message.
+	*
+	* @param {string|number} code
+	* @returns {number}
+	* @public
+	*/
 	function status(code) {
 		if (typeof code === "number") return getStatusMessage(code);
 		if (typeof code !== "string") throw new TypeError("code must be a number or string");
@@ -1314,6 +1314,7 @@ var require_toidentifier = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* Module exports.
 	* @public
 	*/
+	module.exports = toIdentifier;
 	/**
 	* Trasform the given string into a JavaScript identifier
 	*
@@ -1321,7 +1322,6 @@ var require_toidentifier = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @returns {string}
 	* @public
 	*/
-	module.exports = toIdentifier;
 	function toIdentifier(str) {
 		return str.split(" ").map(function(token) {
 			return token.slice(0, 1).toUpperCase() + token.slice(1);
@@ -1341,63 +1341,32 @@ var require_http_errors = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* Module dependencies.
 	* @private
 	*/
+	var deprecate = require_depd()("http-errors");
+	var setPrototypeOf = require_setprototypeof();
+	var statuses = require_statuses();
+	var inherits = require_inherits();
+	var toIdentifier = require_toidentifier();
 	/**
 	* Module exports.
 	* @public
 	*/
+	module.exports = createError;
+	module.exports.HttpError = createHttpErrorConstructor();
+	module.exports.isHttpError = createIsHttpErrorFunction(module.exports.HttpError);
+	populateConstructorExports(module.exports, statuses.codes, module.exports.HttpError);
 	/**
 	* Get the code class of a status code.
 	* @private
 	*/
+	function codeClass(status) {
+		return Number(String(status).charAt(0) + "00");
+	}
 	/**
 	* Create a new HTTP Error.
 	*
 	* @returns {Error}
 	* @public
 	*/
-	/**
-	* Create HTTP error abstract base class.
-	* @private
-	*/
-	/**
-	* Create a constructor for a client error.
-	* @private
-	*/
-	/**
-	* Create function to test is a value is a HttpError.
-	* @private
-	*/
-	/**
-	* Create a constructor for a server error.
-	* @private
-	*/
-	/**
-	* Set the name of a function, if possible.
-	* @private
-	*/
-	/**
-	* Populate the exports object with constructors for every error class.
-	* @private
-	*/
-	/**
-	* Get a class name from a name identifier.
-	*
-	* @param {string} name
-	* @returns {string}
-	* @private
-	*/
-	var deprecate = require_depd()("http-errors");
-	var setPrototypeOf = require_setprototypeof();
-	var statuses = require_statuses();
-	var inherits = require_inherits();
-	var toIdentifier = require_toidentifier();
-	module.exports = createError;
-	module.exports.HttpError = createHttpErrorConstructor();
-	module.exports.isHttpError = createIsHttpErrorFunction(module.exports.HttpError);
-	populateConstructorExports(module.exports, statuses.codes, module.exports.HttpError);
-	function codeClass(status) {
-		return Number(String(status).charAt(0) + "00");
-	}
 	function createError() {
 		var err;
 		var msg;
@@ -1428,6 +1397,10 @@ var require_http_errors = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		for (var key in props) if (key !== "status" && key !== "statusCode") err[key] = props[key];
 		return err;
 	}
+	/**
+	* Create HTTP error abstract base class.
+	* @private
+	*/
 	function createHttpErrorConstructor() {
 		function HttpError() {
 			throw new TypeError("cannot construct abstract class");
@@ -1435,6 +1408,10 @@ var require_http_errors = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		inherits(HttpError, Error);
 		return HttpError;
 	}
+	/**
+	* Create a constructor for a client error.
+	* @private
+	*/
 	function createClientErrorConstructor(HttpError, name, code) {
 		var className = toClassName(name);
 		function ClientError(message) {
@@ -1463,6 +1440,10 @@ var require_http_errors = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		ClientError.prototype.expose = true;
 		return ClientError;
 	}
+	/**
+	* Create function to test is a value is a HttpError.
+	* @private
+	*/
 	function createIsHttpErrorFunction(HttpError) {
 		return function isHttpError(val) {
 			if (!val || typeof val !== "object") return false;
@@ -1470,6 +1451,10 @@ var require_http_errors = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			return val instanceof Error && typeof val.expose === "boolean" && typeof val.statusCode === "number" && val.status === val.statusCode;
 		};
 	}
+	/**
+	* Create a constructor for a server error.
+	* @private
+	*/
 	function createServerErrorConstructor(HttpError, name, code) {
 		var className = toClassName(name);
 		function ServerError(message) {
@@ -1498,6 +1483,10 @@ var require_http_errors = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		ServerError.prototype.expose = false;
 		return ServerError;
 	}
+	/**
+	* Set the name of a function, if possible.
+	* @private
+	*/
 	function nameFunc(func, name) {
 		var desc = Object.getOwnPropertyDescriptor(func, "name");
 		if (desc && desc.configurable) {
@@ -1505,6 +1494,10 @@ var require_http_errors = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			Object.defineProperty(func, "name", desc);
 		}
 	}
+	/**
+	* Populate the exports object with constructors for every error class.
+	* @private
+	*/
 	function populateConstructorExports(exports, codes, HttpError) {
 		codes.forEach(function forEachCode(code) {
 			var CodeError;
@@ -1521,6 +1514,13 @@ var require_http_errors = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			}
 		});
 	}
+	/**
+	* Get a class name from a name identifier.
+	*
+	* @param {string} name
+	* @returns {string}
+	* @private
+	*/
 	function toClassName(name) {
 		return name.slice(-5) === "Error" ? name : name + "Error";
 	}
@@ -1538,10 +1538,24 @@ var require_bytes = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* Module exports.
 	* @public
 	*/
+	module.exports = bytes;
+	module.exports.format = format;
+	module.exports.parse = parse;
 	/**
 	* Module variables.
 	* @private
 	*/
+	var formatThousandsRegExp = /\B(?=(\d{3})+(?!\d))/g;
+	var formatDecimalsRegExp = /(?:\.0*|(\.[^0]+)0+)$/;
+	var map = {
+		b: 1,
+		kb: 1024,
+		mb: 1 << 20,
+		gb: 1 << 30,
+		tb: Math.pow(1024, 4),
+		pb: Math.pow(1024, 5)
+	};
+	var parseRegExp = /^((-|\+)?(\d+(?:\.\d+)?)) *(kb|mb|gb|tb|pb)$/i;
 	/**
 	* Convert the given value in bytes into a string or parse to string to an integer in bytes.
 	*
@@ -1556,6 +1570,11 @@ var require_bytes = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	*
 	* @returns {string|number|null}
 	*/
+	function bytes(value, options) {
+		if (typeof value === "string") return parse(value);
+		if (typeof value === "number") return format(value, options);
+		return null;
+	}
 	/**
 	* Format the given value in bytes into a string.
 	*
@@ -1573,35 +1592,6 @@ var require_bytes = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @returns {string|null}
 	* @public
 	*/
-	/**
-	* Parse the string value into an integer in bytes.
-	*
-	* If no unit is given, it is assumed the value is in bytes.
-	*
-	* @param {number|string} val
-	*
-	* @returns {number|null}
-	* @public
-	*/
-	module.exports = bytes;
-	module.exports.format = format;
-	module.exports.parse = parse;
-	var formatThousandsRegExp = /\B(?=(\d{3})+(?!\d))/g;
-	var formatDecimalsRegExp = /(?:\.0*|(\.[^0]+)0+)$/;
-	var map = {
-		b: 1,
-		kb: 1024,
-		mb: 1 << 20,
-		gb: 1 << 30,
-		tb: Math.pow(1024, 4),
-		pb: Math.pow(1024, 5)
-	};
-	var parseRegExp = /^((-|\+)?(\d+(?:\.\d+)?)) *(kb|mb|gb|tb|pb)$/i;
-	function bytes(value, options) {
-		if (typeof value === "string") return parse(value);
-		if (typeof value === "number") return format(value, options);
-		return null;
-	}
 	function format(value, options) {
 		if (!Number.isFinite(value)) return null;
 		var mag = Math.abs(value);
@@ -1625,6 +1615,16 @@ var require_bytes = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		}).join(".");
 		return str + unitSeparator + unit;
 	}
+	/**
+	* Parse the string value into an integer in bytes.
+	*
+	* If no unit is given, it is assumed the value is in bytes.
+	*
+	* @param {number|string} val
+	*
+	* @returns {number|null}
+	* @public
+	*/
 	function parse(val) {
 		if (typeof val === "number" && !isNaN(val)) return val;
 		if (typeof val !== "string") return null;
@@ -2605,451 +2605,451 @@ var require_sbcs_data = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 //#region node_modules/iconv-lite/encodings/sbcs-data-generated.js
 var require_sbcs_data_generated = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	module.exports = {
-		437: "cp437",
-		737: "cp737",
-		775: "cp775",
-		850: "cp850",
-		852: "cp852",
-		855: "cp855",
-		856: "cp856",
-		857: "cp857",
-		858: "cp858",
-		860: "cp860",
-		861: "cp861",
-		862: "cp862",
-		863: "cp863",
-		864: "cp864",
-		865: "cp865",
-		866: "cp866",
-		869: "cp869",
-		874: "windows874",
-		922: "cp922",
-		1046: "cp1046",
-		1124: "cp1124",
-		1125: "cp1125",
-		1129: "cp1129",
-		1133: "cp1133",
-		1161: "cp1161",
-		1162: "cp1162",
-		1163: "cp1163",
-		1250: "windows1250",
-		1251: "windows1251",
-		1252: "windows1252",
-		1253: "windows1253",
-		1254: "windows1254",
-		1255: "windows1255",
-		1256: "windows1256",
-		1257: "windows1257",
-		1258: "windows1258",
-		28591: "iso88591",
-		28592: "iso88592",
-		28593: "iso88593",
-		28594: "iso88594",
-		28595: "iso88595",
-		28596: "iso88596",
-		28597: "iso88597",
-		28598: "iso88598",
-		28599: "iso88599",
-		28600: "iso885910",
-		28601: "iso885911",
-		28603: "iso885913",
-		28604: "iso885914",
-		28605: "iso885915",
-		28606: "iso885916",
-		windows874: {
-			type: "_sbcs",
-			chars: "€����…�����������‘’“”•–—��������\xA0กขฃคฅฆงจฉชซฌญฎฏฐฑฒณดตถทธนบปผฝพฟภมยรฤลฦวศษสหฬอฮฯะัาำิีึืฺุู����฿เแโใไๅๆ็่้๊๋์ํ๎๏๐๑๒๓๔๕๖๗๘๙๚๛����"
-		},
-		win874: "windows874",
-		cp874: "windows874",
-		windows1250: {
-			type: "_sbcs",
-			chars: "€�‚�„…†‡�‰Š‹ŚŤŽŹ�‘’“”•–—�™š›śťžź\xA0ˇ˘Ł¤Ą¦§¨©Ş«¬­®Ż°±˛ł´µ¶·¸ąş»Ľ˝ľżŔÁÂĂÄĹĆÇČÉĘËĚÍÎĎĐŃŇÓÔŐÖ×ŘŮÚŰÜÝŢßŕáâăäĺćçčéęëěíîďđńňóôőö÷řůúűüýţ˙"
-		},
-		win1250: "windows1250",
-		cp1250: "windows1250",
-		windows1251: {
-			type: "_sbcs",
-			chars: "ЂЃ‚ѓ„…†‡€‰Љ‹ЊЌЋЏђ‘’“”•–—�™љ›њќћџ\xA0ЎўЈ¤Ґ¦§Ё©Є«¬­®Ї°±Ііґµ¶·ё№є»јЅѕїАБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдежзийклмнопрстуфхцчшщъыьэюя"
-		},
-		win1251: "windows1251",
-		cp1251: "windows1251",
-		windows1252: {
-			type: "_sbcs",
-			chars: "€�‚ƒ„…†‡ˆ‰Š‹Œ�Ž��‘’“”•–—˜™š›œ�žŸ\xA0¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖ×ØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõö÷øùúûüýþÿ"
-		},
-		win1252: "windows1252",
-		cp1252: "windows1252",
-		windows1253: {
-			type: "_sbcs",
-			chars: "€�‚ƒ„…†‡�‰�‹�����‘’“”•–—�™�›����\xA0΅Ά£¤¥¦§¨©�«¬­®―°±²³΄µ¶·ΈΉΊ»Ό½ΎΏΐΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡ�ΣΤΥΦΧΨΩΪΫάέήίΰαβγδεζηθικλμνξοπρςστυφχψωϊϋόύώ�"
-		},
-		win1253: "windows1253",
-		cp1253: "windows1253",
-		windows1254: {
-			type: "_sbcs",
-			chars: "€�‚ƒ„…†‡ˆ‰Š‹Œ����‘’“”•–—˜™š›œ��Ÿ\xA0¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ"
-		},
-		win1254: "windows1254",
-		cp1254: "windows1254",
-		windows1255: {
-			type: "_sbcs",
-			chars: "€�‚ƒ„…†‡ˆ‰�‹�����‘’“”•–—˜™�›����\xA0¡¢£₪¥¦§¨©×«¬­®¯°±²³´µ¶·¸¹÷»¼½¾¿ְֱֲֳִֵֶַָֹֺֻּֽ־ֿ׀ׁׂ׃װױײ׳״�������אבגדהוזחטיךכלםמןנסעףפץצקרשת��‎‏�"
-		},
-		win1255: "windows1255",
-		cp1255: "windows1255",
-		windows1256: {
-			type: "_sbcs",
-			chars: "€پ‚ƒ„…†‡ˆ‰ٹ‹Œچژڈگ‘’“”•–—ک™ڑ›œ‌‍ں\xA0،¢£¤¥¦§¨©ھ«¬­®¯°±²³´µ¶·¸¹؛»¼½¾؟ہءآأؤإئابةتثجحخدذرزسشصض×طظعغـفقكàلâمنهوçèéêëىيîïًٌٍَôُِ÷ّùْûü‎‏ے"
-		},
-		win1256: "windows1256",
-		cp1256: "windows1256",
-		windows1257: {
-			type: "_sbcs",
-			chars: "€�‚�„…†‡�‰�‹�¨ˇ¸�‘’“”•–—�™�›�¯˛�\xA0�¢£¤�¦§Ø©Ŗ«¬­®Æ°±²³´µ¶·ø¹ŗ»¼½¾æĄĮĀĆÄÅĘĒČÉŹĖĢĶĪĻŠŃŅÓŌÕÖ×ŲŁŚŪÜŻŽßąįāćäåęēčéźėģķīļšńņóōõö÷ųłśūüżž˙"
-		},
-		win1257: "windows1257",
-		cp1257: "windows1257",
-		windows1258: {
-			type: "_sbcs",
-			chars: "€�‚ƒ„…†‡ˆ‰�‹Œ����‘’“”•–—˜™�›œ��Ÿ\xA0¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂĂÄÅÆÇÈÉÊË̀ÍÎÏĐÑ̉ÓÔƠÖ×ØÙÚÛÜỮßàáâăäåæçèéêë́íîïđṇ̃óôơö÷øùúûüư₫ÿ"
-		},
-		win1258: "windows1258",
-		cp1258: "windows1258",
-		iso88591: {
-			type: "_sbcs",
-			chars: "\xA0¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖ×ØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõö÷øùúûüýþÿ"
-		},
-		cp28591: "iso88591",
-		iso88592: {
-			type: "_sbcs",
-			chars: "\xA0Ą˘Ł¤ĽŚ§¨ŠŞŤŹ­ŽŻ°ą˛ł´ľśˇ¸šşťź˝žżŔÁÂĂÄĹĆÇČÉĘËĚÍÎĎĐŃŇÓÔŐÖ×ŘŮÚŰÜÝŢßŕáâăäĺćçčéęëěíîďđńňóôőö÷řůúűüýţ˙"
-		},
-		cp28592: "iso88592",
-		iso88593: {
-			type: "_sbcs",
-			chars: "\xA0Ħ˘£¤�Ĥ§¨İŞĞĴ­�Ż°ħ²³´µĥ·¸ışğĵ½�żÀÁÂ�ÄĊĈÇÈÉÊËÌÍÎÏ�ÑÒÓÔĠÖ×ĜÙÚÛÜŬŜßàáâ�äċĉçèéêëìíîï�ñòóôġö÷ĝùúûüŭŝ˙"
-		},
-		cp28593: "iso88593",
-		iso88594: {
-			type: "_sbcs",
-			chars: "\xA0ĄĸŖ¤ĨĻ§¨ŠĒĢŦ­Ž¯°ą˛ŗ´ĩļˇ¸šēģŧŊžŋĀÁÂÃÄÅÆĮČÉĘËĖÍÎĪĐŅŌĶÔÕÖ×ØŲÚÛÜŨŪßāáâãäåæįčéęëėíîīđņōķôõö÷øųúûüũū˙"
-		},
-		cp28594: "iso88594",
-		iso88595: {
-			type: "_sbcs",
-			chars: "\xA0ЁЂЃЄЅІЇЈЉЊЋЌ­ЎЏАБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдежзийклмнопрстуфхцчшщъыьэюя№ёђѓєѕіїјљњћќ§ўџ"
-		},
-		cp28595: "iso88595",
-		iso88596: {
-			type: "_sbcs",
-			chars: "\xA0���¤�������،­�������������؛���؟�ءآأؤإئابةتثجحخدذرزسشصضطظعغ�����ـفقكلمنهوىيًٌٍَُِّْ�������������"
-		},
-		cp28596: "iso88596",
-		iso88597: {
-			type: "_sbcs",
-			chars: "\xA0‘’£€₯¦§¨©ͺ«¬­�―°±²³΄΅Ά·ΈΉΊ»Ό½ΎΏΐΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡ�ΣΤΥΦΧΨΩΪΫάέήίΰαβγδεζηθικλμνξοπρςστυφχψωϊϋόύώ�"
-		},
-		cp28597: "iso88597",
-		iso88598: {
-			type: "_sbcs",
-			chars: "\xA0�¢£¤¥¦§¨©×«¬­®¯°±²³´µ¶·¸¹÷»¼½¾��������������������������������‗אבגדהוזחטיךכלםמןנסעףפץצקרשת��‎‏�"
-		},
-		cp28598: "iso88598",
-		iso88599: {
-			type: "_sbcs",
-			chars: "\xA0¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ"
-		},
-		cp28599: "iso88599",
-		iso885910: {
-			type: "_sbcs",
-			chars: "\xA0ĄĒĢĪĨĶ§ĻĐŠŦŽ­ŪŊ°ąēģīĩķ·ļđšŧž―ūŋĀÁÂÃÄÅÆĮČÉĘËĖÍÎÏÐŅŌÓÔÕÖŨØŲÚÛÜÝÞßāáâãäåæįčéęëėíîïðņōóôõöũøųúûüýþĸ"
-		},
-		cp28600: "iso885910",
-		iso885911: {
-			type: "_sbcs",
-			chars: "\xA0กขฃคฅฆงจฉชซฌญฎฏฐฑฒณดตถทธนบปผฝพฟภมยรฤลฦวศษสหฬอฮฯะัาำิีึืฺุู����฿เแโใไๅๆ็่้๊๋์ํ๎๏๐๑๒๓๔๕๖๗๘๙๚๛����"
-		},
-		cp28601: "iso885911",
-		iso885913: {
-			type: "_sbcs",
-			chars: "\xA0”¢£¤„¦§Ø©Ŗ«¬­®Æ°±²³“µ¶·ø¹ŗ»¼½¾æĄĮĀĆÄÅĘĒČÉŹĖĢĶĪĻŠŃŅÓŌÕÖ×ŲŁŚŪÜŻŽßąįāćäåęēčéźėģķīļšńņóōõö÷ųłśūüżž’"
-		},
-		cp28603: "iso885913",
-		iso885914: {
-			type: "_sbcs",
-			chars: "\xA0Ḃḃ£ĊċḊ§Ẁ©ẂḋỲ­®ŸḞḟĠġṀṁ¶ṖẁṗẃṠỳẄẅṡÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏŴÑÒÓÔÕÖṪØÙÚÛÜÝŶßàáâãäåæçèéêëìíîïŵñòóôõöṫøùúûüýŷÿ"
-		},
-		cp28604: "iso885914",
-		iso885915: {
-			type: "_sbcs",
-			chars: "\xA0¡¢£€¥Š§š©ª«¬­®¯°±²³Žµ¶·ž¹º»ŒœŸ¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖ×ØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõö÷øùúûüýþÿ"
-		},
-		cp28605: "iso885915",
-		iso885916: {
-			type: "_sbcs",
-			chars: "\xA0ĄąŁ€„Š§š©Ș«Ź­źŻ°±ČłŽ”¶·žčș»ŒœŸżÀÁÂĂÄĆÆÇÈÉÊËÌÍÎÏĐŃÒÓÔŐÖŚŰÙÚÛÜĘȚßàáâăäćæçèéêëìíîïđńòóôőöśűùúûüęțÿ"
-		},
-		cp28606: "iso885916",
-		cp437: {
-			type: "_sbcs",
-			chars: "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\xA0"
-		},
-		ibm437: "cp437",
-		csibm437: "cp437",
-		cp737: {
-			type: "_sbcs",
-			chars: "ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩαβγδεζηθικλμνξοπρσςτυφχψ░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀ωάέήϊίόύϋώΆΈΉΊΌΎΏ±≥≤ΪΫ÷≈°∙·√ⁿ²■\xA0"
-		},
-		ibm737: "cp737",
-		csibm737: "cp737",
-		cp775: {
-			type: "_sbcs",
-			chars: "ĆüéāäģåćłēŖŗīŹÄÅÉæÆōöĢ¢ŚśÖÜø£Ø×¤ĀĪóŻżź”¦©®¬½¼Ł«»░▒▓│┤ĄČĘĖ╣║╗╝ĮŠ┐└┴┬├─┼ŲŪ╚╔╩╦╠═╬Žąčęėįšųūž┘┌█▄▌▐▀ÓßŌŃõÕµńĶķĻļņĒŅ’­±“¾¶§÷„°∙·¹³²■\xA0"
-		},
-		ibm775: "cp775",
-		csibm775: "cp775",
-		cp850: {
-			type: "_sbcs",
-			chars: "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£Ø×ƒáíóúñÑªº¿®¬½¼¡«»░▒▓│┤ÁÂÀ©╣║╗╝¢¥┐└┴┬├─┼ãÃ╚╔╩╦╠═╬¤ðÐÊËÈıÍÎÏ┘┌█▄¦Ì▀ÓßÔÒõÕµþÞÚÛÙýÝ¯´­±‗¾¶§÷¸°¨·¹³²■\xA0"
-		},
-		ibm850: "cp850",
-		csibm850: "cp850",
-		cp852: {
-			type: "_sbcs",
-			chars: "ÇüéâäůćçłëŐőîŹÄĆÉĹĺôöĽľŚśÖÜŤťŁ×čáíóúĄąŽžĘę¬źČş«»░▒▓│┤ÁÂĚŞ╣║╗╝Żż┐└┴┬├─┼Ăă╚╔╩╦╠═╬¤đĐĎËďŇÍÎě┘┌█▄ŢŮ▀ÓßÔŃńňŠšŔÚŕŰýÝţ´­˝˛ˇ˘§÷¸°¨˙űŘř■\xA0"
-		},
-		ibm852: "cp852",
-		csibm852: "cp852",
-		cp855: {
-			type: "_sbcs",
-			chars: "ђЂѓЃёЁєЄѕЅіІїЇјЈљЉњЊћЋќЌўЎџЏюЮъЪаАбБцЦдДеЕфФгГ«»░▒▓│┤хХиИ╣║╗╝йЙ┐└┴┬├─┼кК╚╔╩╦╠═╬¤лЛмМнНоОп┘┌█▄Пя▀ЯрРсСтТуУжЖвВьЬ№­ыЫзЗшШэЭщЩчЧ§■\xA0"
-		},
-		ibm855: "cp855",
-		csibm855: "cp855",
-		cp856: {
-			type: "_sbcs",
-			chars: "אבגדהוזחטיךכלםמןנסעףפץצקרשת�£�×����������®¬½¼�«»░▒▓│┤���©╣║╗╝¢¥┐└┴┬├─┼��╚╔╩╦╠═╬¤���������┘┌█▄¦�▀������µ�������¯´­±‗¾¶§÷¸°¨·¹³²■\xA0"
-		},
-		ibm856: "cp856",
-		csibm856: "cp856",
-		cp857: {
-			type: "_sbcs",
-			chars: "ÇüéâäàåçêëèïîıÄÅÉæÆôöòûùİÖÜø£ØŞşáíóúñÑĞğ¿®¬½¼¡«»░▒▓│┤ÁÂÀ©╣║╗╝¢¥┐└┴┬├─┼ãÃ╚╔╩╦╠═╬¤ºªÊËÈ�ÍÎÏ┘┌█▄¦Ì▀ÓßÔÒõÕµ�×ÚÛÙìÿ¯´­±�¾¶§÷¸°¨·¹³²■\xA0"
-		},
-		ibm857: "cp857",
-		csibm857: "cp857",
-		cp858: {
-			type: "_sbcs",
-			chars: "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£Ø×ƒáíóúñÑªº¿®¬½¼¡«»░▒▓│┤ÁÂÀ©╣║╗╝¢¥┐└┴┬├─┼ãÃ╚╔╩╦╠═╬¤ðÐÊËÈ€ÍÎÏ┘┌█▄¦Ì▀ÓßÔÒõÕµþÞÚÛÙýÝ¯´­±‗¾¶§÷¸°¨·¹³²■\xA0"
-		},
-		ibm858: "cp858",
-		csibm858: "cp858",
-		cp860: {
-			type: "_sbcs",
-			chars: "ÇüéâãàÁçêÊèÍÔìÃÂÉÀÈôõòÚùÌÕÜ¢£Ù₧ÓáíóúñÑªº¿Ò¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\xA0"
-		},
-		ibm860: "cp860",
-		csibm860: "cp860",
-		cp861: {
-			type: "_sbcs",
-			chars: "ÇüéâäàåçêëèÐðÞÄÅÉæÆôöþûÝýÖÜø£Ø₧ƒáíóúÁÍÓÚ¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\xA0"
-		},
-		ibm861: "cp861",
-		csibm861: "cp861",
-		cp862: {
-			type: "_sbcs",
-			chars: "אבגדהוזחטיךכלםמןנסעףפץצקרשת¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\xA0"
-		},
-		ibm862: "cp862",
-		csibm862: "cp862",
-		cp863: {
-			type: "_sbcs",
-			chars: "ÇüéâÂà¶çêëèïî‗À§ÉÈÊôËÏûù¤ÔÜ¢£ÙÛƒ¦´óú¨¸³¯Î⌐¬½¼¾«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\xA0"
-		},
-		ibm863: "cp863",
-		csibm863: "cp863",
-		cp864: {
-			type: "_sbcs",
-			chars: "\0\x07\b	\n\v\f\r\x1B !\"#$٪&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~°·∙√▒─│┼┤┬├┴┐┌└┘β∞φ±½¼≈«»ﻷﻸ��ﻻﻼ�\xA0­ﺂ£¤ﺄ��ﺎﺏﺕﺙ،ﺝﺡﺥ٠١٢٣٤٥٦٧٨٩ﻑ؛ﺱﺵﺹ؟¢ﺀﺁﺃﺅﻊﺋﺍﺑﺓﺗﺛﺟﺣﺧﺩﺫﺭﺯﺳﺷﺻﺿﻁﻅﻋﻏ¦¬÷×ﻉـﻓﻗﻛﻟﻣﻧﻫﻭﻯﻳﺽﻌﻎﻍﻡﹽّﻥﻩﻬﻰﻲﻐﻕﻵﻶﻝﻙﻱ■�"
-		},
-		ibm864: "cp864",
-		csibm864: "cp864",
-		cp865: {
-			type: "_sbcs",
-			chars: "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£Ø₧ƒáíóúñÑªº¿⌐¬½¼¡«¤░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\xA0"
-		},
-		ibm865: "cp865",
-		csibm865: "cp865",
-		cp866: {
-			type: "_sbcs",
-			chars: "АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдежзийклмноп░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀рстуфхцчшщъыьэюяЁёЄєЇїЎў°∙·√№¤■\xA0"
-		},
-		ibm866: "cp866",
-		csibm866: "cp866",
-		cp869: {
-			type: "_sbcs",
-			chars: "������Ά�·¬¦‘’Έ―ΉΊΪΌ��ΎΫ©Ώ²³ά£έήίϊΐόύΑΒΓΔΕΖΗ½ΘΙ«»░▒▓│┤ΚΛΜΝ╣║╗╝ΞΟ┐└┴┬├─┼ΠΡ╚╔╩╦╠═╬ΣΤΥΦΧΨΩαβγ┘┌█▄δε▀ζηθικλμνξοπρσςτ΄­±υφχ§ψ΅°¨ωϋΰώ■\xA0"
-		},
-		ibm869: "cp869",
-		csibm869: "cp869",
-		cp922: {
-			type: "_sbcs",
-			chars: "\xA0¡¢£¤¥¦§¨©ª«¬­®‾°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏŠÑÒÓÔÕÖ×ØÙÚÛÜÝŽßàáâãäåæçèéêëìíîïšñòóôõö÷øùúûüýžÿ"
-		},
-		ibm922: "cp922",
-		csibm922: "cp922",
-		cp1046: {
-			type: "_sbcs",
-			chars: "ﺈ×÷ﹱ■│─┐┌└┘ﹹﹻﹽﹿﹷﺊﻰﻳﻲﻎﻏﻐﻶﻸﻺﻼ\xA0¤ﺋﺑﺗﺛﺟﺣ،­ﺧﺳ٠١٢٣٤٥٦٧٨٩ﺷ؛ﺻﺿﻊ؟ﻋءآأؤإئابةتثجحخدذرزسشصضطﻇعغﻌﺂﺄﺎﻓـفقكلمنهوىيًٌٍَُِّْﻗﻛﻟﻵﻷﻹﻻﻣﻧﻬﻩ�"
-		},
-		ibm1046: "cp1046",
-		csibm1046: "cp1046",
-		cp1124: {
-			type: "_sbcs",
-			chars: "\xA0ЁЂҐЄЅІЇЈЉЊЋЌ­ЎЏАБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдежзийклмнопрстуфхцчшщъыьэюя№ёђґєѕіїјљњћќ§ўџ"
-		},
-		ibm1124: "cp1124",
-		csibm1124: "cp1124",
-		cp1125: {
-			type: "_sbcs",
-			chars: "АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдежзийклмноп░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀рстуфхцчшщъыьэюяЁёҐґЄєІіЇї·√№¤■\xA0"
-		},
-		ibm1125: "cp1125",
-		csibm1125: "cp1125",
-		cp1129: {
-			type: "_sbcs",
-			chars: "\xA0¡¢£¤¥¦§œ©ª«¬­®¯°±²³Ÿµ¶·Œ¹º»¼½¾¿ÀÁÂĂÄÅÆÇÈÉÊË̀ÍÎÏĐÑ̉ÓÔƠÖ×ØÙÚÛÜỮßàáâăäåæçèéêë́íîïđṇ̃óôơö÷øùúûüư₫ÿ"
-		},
-		ibm1129: "cp1129",
-		csibm1129: "cp1129",
-		cp1133: {
-			type: "_sbcs",
-			chars: "\xA0ກຂຄງຈສຊຍດຕຖທນບປຜຝພຟມຢຣລວຫອຮ���ຯະາຳິີຶືຸູຼັົຽ���ເແໂໃໄ່້໊໋໌ໍໆ�ໜໝ₭����������������໐໑໒໓໔໕໖໗໘໙��¢¬¦�"
-		},
-		ibm1133: "cp1133",
-		csibm1133: "cp1133",
-		cp1161: {
-			type: "_sbcs",
-			chars: "��������������������������������่กขฃคฅฆงจฉชซฌญฎฏฐฑฒณดตถทธนบปผฝพฟภมยรฤลฦวศษสหฬอฮฯะัาำิีึืฺุู้๊๋€฿เแโใไๅๆ็่้๊๋์ํ๎๏๐๑๒๓๔๕๖๗๘๙๚๛¢¬¦\xA0"
-		},
-		ibm1161: "cp1161",
-		csibm1161: "cp1161",
-		cp1162: {
-			type: "_sbcs",
-			chars: "€…‘’“”•–—\xA0กขฃคฅฆงจฉชซฌญฎฏฐฑฒณดตถทธนบปผฝพฟภมยรฤลฦวศษสหฬอฮฯะัาำิีึืฺุู����฿เแโใไๅๆ็่้๊๋์ํ๎๏๐๑๒๓๔๕๖๗๘๙๚๛����"
-		},
-		ibm1162: "cp1162",
-		csibm1162: "cp1162",
-		cp1163: {
-			type: "_sbcs",
-			chars: "\xA0¡¢£€¥¦§œ©ª«¬­®¯°±²³Ÿµ¶·Œ¹º»¼½¾¿ÀÁÂĂÄÅÆÇÈÉÊË̀ÍÎÏĐÑ̉ÓÔƠÖ×ØÙÚÛÜỮßàáâăäåæçèéêë́íîïđṇ̃óôơö÷øùúûüư₫ÿ"
-		},
-		ibm1163: "cp1163",
-		csibm1163: "cp1163",
-		maccroatian: {
-			type: "_sbcs",
-			chars: "ÄÅÇÉÑÖÜáàâäãåçéèêëíìîïñóòôöõúùûü†°¢£§•¶ß®Š™´¨≠ŽØ∞±≤≥∆µ∂∑∏š∫ªºΩžø¿¡¬√ƒ≈Ć«Č…\xA0ÀÃÕŒœĐ—“”‘’÷◊�©⁄¤‹›Æ»–·‚„‰ÂćÁčÈÍÎÏÌÓÔđÒÚÛÙıˆ˜¯πË˚¸Êæˇ"
-		},
-		maccyrillic: {
-			type: "_sbcs",
-			chars: "АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ†°¢£§•¶І®©™Ђђ≠Ѓѓ∞±≤≥іµ∂ЈЄєЇїЉљЊњјЅ¬√ƒ≈∆«»…\xA0ЋћЌќѕ–—“”‘’÷„ЎўЏџ№Ёёяабвгдежзийклмнопрстуфхцчшщъыьэю¤"
-		},
-		macgreek: {
-			type: "_sbcs",
-			chars: "Ä¹²É³ÖÜ΅àâä΄¨çéèêë£™îï•½‰ôö¦­ùûü†ΓΔΘΛΞΠß®©ΣΪ§≠°·Α±≤≥¥ΒΕΖΗΙΚΜΦΫΨΩάΝ¬ΟΡ≈Τ«»…\xA0ΥΧΆΈœ–―“”‘’÷ΉΊΌΎέήίόΏύαβψδεφγηιξκλμνοπώρστθωςχυζϊϋΐΰ�"
-		},
-		maciceland: {
-			type: "_sbcs",
-			chars: "ÄÅÇÉÑÖÜáàâäãåçéèêëíìîïñóòôöõúùûüÝ°¢£§•¶ß®©™´¨≠ÆØ∞±≤≥¥µ∂∑∏π∫ªºΩæø¿¡¬√ƒ≈∆«»…\xA0ÀÃÕŒœ–—“”‘’÷◊ÿŸ⁄¤ÐðÞþý·‚„‰ÂÊÁËÈÍÎÏÌÓÔ�ÒÚÛÙıˆ˜¯˘˙˚¸˝˛ˇ"
-		},
-		macroman: {
-			type: "_sbcs",
-			chars: "ÄÅÇÉÑÖÜáàâäãåçéèêëíìîïñóòôöõúùûü†°¢£§•¶ß®©™´¨≠ÆØ∞±≤≥¥µ∂∑∏π∫ªºΩæø¿¡¬√ƒ≈∆«»…\xA0ÀÃÕŒœ–—“”‘’÷◊ÿŸ⁄¤‹›ﬁﬂ‡·‚„‰ÂÊÁËÈÍÎÏÌÓÔ�ÒÚÛÙıˆ˜¯˘˙˚¸˝˛ˇ"
-		},
-		macromania: {
-			type: "_sbcs",
-			chars: "ÄÅÇÉÑÖÜáàâäãåçéèêëíìîïñóòôöõúùûü†°¢£§•¶ß®©™´¨≠ĂŞ∞±≤≥¥µ∂∑∏π∫ªºΩăş¿¡¬√ƒ≈∆«»…\xA0ÀÃÕŒœ–—“”‘’÷◊ÿŸ⁄¤‹›Ţţ‡·‚„‰ÂÊÁËÈÍÎÏÌÓÔ�ÒÚÛÙıˆ˜¯˘˙˚¸˝˛ˇ"
-		},
-		macthai: {
-			type: "_sbcs",
-			chars: "«»…“”�•‘’�\xA0กขฃคฅฆงจฉชซฌญฎฏฐฑฒณดตถทธนบปผฝพฟภมยรฤลฦวศษสหฬอฮฯะัาำิีึืฺุู﻿​–—฿เแโใไๅๆ็่้๊๋์ํ™๏๐๑๒๓๔๕๖๗๘๙®©����"
-		},
-		macturkish: {
-			type: "_sbcs",
-			chars: "ÄÅÇÉÑÖÜáàâäãåçéèêëíìîïñóòôöõúùûü†°¢£§•¶ß®©™´¨≠ÆØ∞±≤≥¥µ∂∑∏π∫ªºΩæø¿¡¬√ƒ≈∆«»…\xA0ÀÃÕŒœ–—“”‘’÷◊ÿŸĞğİıŞş‡·‚„‰ÂÊÁËÈÍÎÏÌÓÔ�ÒÚÛÙ�ˆ˜¯˘˙˚¸˝˛ˇ"
-		},
-		macukraine: {
-			type: "_sbcs",
-			chars: "АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ†°Ґ£§•¶І®©™Ђђ≠Ѓѓ∞±≤≥іµґЈЄєЇїЉљЊњјЅ¬√ƒ≈∆«»…\xA0ЋћЌќѕ–—“”‘’÷„ЎўЏџ№Ёёяабвгдежзийклмнопрстуфхцчшщъыьэю¤"
-		},
-		koi8r: {
-			type: "_sbcs",
-			chars: "─│┌┐└┘├┤┬┴┼▀▄█▌▐░▒▓⌠■∙√≈≤≥\xA0⌡°²·÷═║╒ё╓╔╕╖╗╘╙╚╛╜╝╞╟╠╡Ё╢╣╤╥╦╧╨╩╪╫╬©юабцдефгхийклмнопярстужвьызшэщчъЮАБЦДЕФГХИЙКЛМНОПЯРСТУЖВЬЫЗШЭЩЧЪ"
-		},
-		koi8u: {
-			type: "_sbcs",
-			chars: "─│┌┐└┘├┤┬┴┼▀▄█▌▐░▒▓⌠■∙√≈≤≥\xA0⌡°²·÷═║╒ёє╔ії╗╘╙╚╛ґ╝╞╟╠╡ЁЄ╣ІЇ╦╧╨╩╪Ґ╬©юабцдефгхийклмнопярстужвьызшэщчъЮАБЦДЕФГХИЙКЛМНОПЯРСТУЖВЬЫЗШЭЩЧЪ"
-		},
-		koi8ru: {
-			type: "_sbcs",
-			chars: "─│┌┐└┘├┤┬┴┼▀▄█▌▐░▒▓⌠■∙√≈≤≥\xA0⌡°²·÷═║╒ёє╔ії╗╘╙╚╛ґў╞╟╠╡ЁЄ╣ІЇ╦╧╨╩╪ҐЎ©юабцдефгхийклмнопярстужвьызшэщчъЮАБЦДЕФГХИЙКЛМНОПЯРСТУЖВЬЫЗШЭЩЧЪ"
-		},
-		koi8t: {
-			type: "_sbcs",
-			chars: "қғ‚Ғ„…†‡�‰ҳ‹ҲҷҶ�Қ‘’“”•–—�™�›�����ӯӮё¤ӣ¦§���«¬­®�°±²Ё�Ӣ¶·�№�»���©юабцдефгхийклмнопярстужвьызшэщчъЮАБЦДЕФГХИЙКЛМНОПЯРСТУЖВЬЫЗШЭЩЧЪ"
-		},
-		armscii8: {
-			type: "_sbcs",
-			chars: "\xA0�և։)(»«—.՝,-֊…՜՛՞ԱաԲբԳգԴդԵեԶզԷէԸըԹթԺժԻիԼլԽխԾծԿկՀհՁձՂղՃճՄմՅյՆնՇշՈոՉչՊպՋջՌռՍսՎվՏտՐրՑցՒւՓփՔքՕօՖֆ՚�"
-		},
-		rk1048: {
-			type: "_sbcs",
-			chars: "ЂЃ‚ѓ„…†‡€‰Љ‹ЊҚҺЏђ‘’“”•–—�™љ›њқһџ\xA0ҰұӘ¤Ө¦§Ё©Ғ«¬­®Ү°±Ііөµ¶·ё№ғ»әҢңүАБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдежзийклмнопрстуфхцчшщъыьэюя"
-		},
-		tcvn: {
-			type: "_sbcs",
-			chars: "\0ÚỤỪỬỮ\x07\b	\n\v\f\rỨỰỲỶỸÝỴ\x1B !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~ÀẢÃÁẠẶẬÈẺẼÉẸỆÌỈĨÍỊÒỎÕÓỌỘỜỞỠỚỢÙỦŨ\xA0ĂÂÊÔƠƯĐăâêôơưđẶ̀̀̉̃́àảãáạẲằẳẵắẴẮẦẨẪẤỀặầẩẫấậèỂẻẽéẹềểễếệìỉỄẾỒĩíịòỔỏõóọồổỗốộờởỡớợùỖủũúụừửữứựỳỷỹýỵỐ"
-		},
-		georgianacademy: {
-			type: "_sbcs",
-			chars: "‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ\xA0¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿აბგდევზთიკლმნოპჟრსტუფქღყშჩცძწჭხჯჰჱჲჳჴჵჶçèéêëìíîïðñòóôõö÷øùúûüýþÿ"
-		},
-		georgianps: {
-			type: "_sbcs",
-			chars: "‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ\xA0¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿აბგდევზჱთიკლმნჲოპჟრსტჳუფქღყშჩცძწჭხჴჯჰჵæçèéêëìíîïðñòóôõö÷øùúûüýþÿ"
-		},
-		pt154: {
-			type: "_sbcs",
-			chars: "ҖҒӮғ„…ҶҮҲүҠӢҢҚҺҸҗ‘’“”•–—ҳҷҡӣңқһҹ\xA0ЎўЈӨҘҰ§Ё©Ә«¬ӯ®Ҝ°ұІіҙө¶·ё№ә»јҪҫҝАБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдежзийклмнопрстуфхцчшщъыьэюя"
-		},
-		viscii: {
-			type: "_sbcs",
-			chars: "\0ẲẴẪ\x07\b	\n\v\f\rỶỸ\x1BỴ !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~ẠẮẰẶẤẦẨẬẼẸẾỀỂỄỆỐỒỔỖỘỢỚỜỞỊỎỌỈỦŨỤỲÕắằặấầẩậẽẹếềểễệốồổỗỠƠộờởịỰỨỪỬơớƯÀÁÂÃẢĂẳẵÈÉÊẺÌÍĨỳĐứÒÓÔạỷừửÙÚỹỵÝỡưàáâãảăữẫèéêẻìíĩỉđựòóôõỏọụùúũủýợỮ"
-		},
-		iso646cn: {
-			type: "_sbcs",
-			chars: "\0\x07\b	\n\v\f\r\x1B !\"#¥%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}‾��������������������������������������������������������������������������������������������������������������������������������"
-		},
-		iso646jp: {
-			type: "_sbcs",
-			chars: "\0\x07\b	\n\v\f\r\x1B !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[¥]^_`abcdefghijklmnopqrstuvwxyz{|}‾��������������������������������������������������������������������������������������������������������������������������������"
-		},
-		hproman8: {
-			type: "_sbcs",
-			chars: "\xA0ÀÂÈÊËÎÏ´ˋˆ¨˜ÙÛ₤¯Ýý°ÇçÑñ¡¿¤£¥§ƒ¢âêôûáéóúàèòùäëöüÅîØÆåíøæÄìÖÜÉïßÔÁÃãÐðÍÌÓÒÕõŠšÚŸÿÞþ·µ¶¾—¼½ªº«■»±�"
-		},
-		macintosh: {
-			type: "_sbcs",
-			chars: "ÄÅÇÉÑÖÜáàâäãåçéèêëíìîïñóòôöõúùûü†°¢£§•¶ß®©™´¨≠ÆØ∞±≤≥¥µ∂∑∏π∫ªºΩæø¿¡¬√ƒ≈∆«»…\xA0ÀÃÕŒœ–—“”‘’÷◊ÿŸ⁄¤‹›ﬁﬂ‡·‚„‰ÂÊÁËÈÍÎÏÌÓÔ�ÒÚÛÙıˆ˜¯˘˙˚¸˝˛ˇ"
-		},
-		ascii: {
-			type: "_sbcs",
-			chars: "��������������������������������������������������������������������������������������������������������������������������������"
-		},
-		tis620: {
-			type: "_sbcs",
-			chars: "���������������������������������กขฃคฅฆงจฉชซฌญฎฏฐฑฒณดตถทธนบปผฝพฟภมยรฤลฦวศษสหฬอฮฯะัาำิีึืฺุู����฿เแโใไๅๆ็่้๊๋์ํ๎๏๐๑๒๓๔๕๖๗๘๙๚๛����"
+		"437": "cp437",
+		"737": "cp737",
+		"775": "cp775",
+		"850": "cp850",
+		"852": "cp852",
+		"855": "cp855",
+		"856": "cp856",
+		"857": "cp857",
+		"858": "cp858",
+		"860": "cp860",
+		"861": "cp861",
+		"862": "cp862",
+		"863": "cp863",
+		"864": "cp864",
+		"865": "cp865",
+		"866": "cp866",
+		"869": "cp869",
+		"874": "windows874",
+		"922": "cp922",
+		"1046": "cp1046",
+		"1124": "cp1124",
+		"1125": "cp1125",
+		"1129": "cp1129",
+		"1133": "cp1133",
+		"1161": "cp1161",
+		"1162": "cp1162",
+		"1163": "cp1163",
+		"1250": "windows1250",
+		"1251": "windows1251",
+		"1252": "windows1252",
+		"1253": "windows1253",
+		"1254": "windows1254",
+		"1255": "windows1255",
+		"1256": "windows1256",
+		"1257": "windows1257",
+		"1258": "windows1258",
+		"28591": "iso88591",
+		"28592": "iso88592",
+		"28593": "iso88593",
+		"28594": "iso88594",
+		"28595": "iso88595",
+		"28596": "iso88596",
+		"28597": "iso88597",
+		"28598": "iso88598",
+		"28599": "iso88599",
+		"28600": "iso885910",
+		"28601": "iso885911",
+		"28603": "iso885913",
+		"28604": "iso885914",
+		"28605": "iso885915",
+		"28606": "iso885916",
+		"windows874": {
+			"type": "_sbcs",
+			"chars": "€����…�����������‘’“”•–—��������\xA0กขฃคฅฆงจฉชซฌญฎฏฐฑฒณดตถทธนบปผฝพฟภมยรฤลฦวศษสหฬอฮฯะัาำิีึืฺุู����฿เแโใไๅๆ็่้๊๋์ํ๎๏๐๑๒๓๔๕๖๗๘๙๚๛����"
+		},
+		"win874": "windows874",
+		"cp874": "windows874",
+		"windows1250": {
+			"type": "_sbcs",
+			"chars": "€�‚�„…†‡�‰Š‹ŚŤŽŹ�‘’“”•–—�™š›śťžź\xA0ˇ˘Ł¤Ą¦§¨©Ş«¬­®Ż°±˛ł´µ¶·¸ąş»Ľ˝ľżŔÁÂĂÄĹĆÇČÉĘËĚÍÎĎĐŃŇÓÔŐÖ×ŘŮÚŰÜÝŢßŕáâăäĺćçčéęëěíîďđńňóôőö÷řůúűüýţ˙"
+		},
+		"win1250": "windows1250",
+		"cp1250": "windows1250",
+		"windows1251": {
+			"type": "_sbcs",
+			"chars": "ЂЃ‚ѓ„…†‡€‰Љ‹ЊЌЋЏђ‘’“”•–—�™љ›њќћџ\xA0ЎўЈ¤Ґ¦§Ё©Є«¬­®Ї°±Ііґµ¶·ё№є»јЅѕїАБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдежзийклмнопрстуфхцчшщъыьэюя"
+		},
+		"win1251": "windows1251",
+		"cp1251": "windows1251",
+		"windows1252": {
+			"type": "_sbcs",
+			"chars": "€�‚ƒ„…†‡ˆ‰Š‹Œ�Ž��‘’“”•–—˜™š›œ�žŸ\xA0¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖ×ØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõö÷øùúûüýþÿ"
+		},
+		"win1252": "windows1252",
+		"cp1252": "windows1252",
+		"windows1253": {
+			"type": "_sbcs",
+			"chars": "€�‚ƒ„…†‡�‰�‹�����‘’“”•–—�™�›����\xA0΅Ά£¤¥¦§¨©�«¬­®―°±²³΄µ¶·ΈΉΊ»Ό½ΎΏΐΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡ�ΣΤΥΦΧΨΩΪΫάέήίΰαβγδεζηθικλμνξοπρςστυφχψωϊϋόύώ�"
+		},
+		"win1253": "windows1253",
+		"cp1253": "windows1253",
+		"windows1254": {
+			"type": "_sbcs",
+			"chars": "€�‚ƒ„…†‡ˆ‰Š‹Œ����‘’“”•–—˜™š›œ��Ÿ\xA0¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ"
+		},
+		"win1254": "windows1254",
+		"cp1254": "windows1254",
+		"windows1255": {
+			"type": "_sbcs",
+			"chars": "€�‚ƒ„…†‡ˆ‰�‹�����‘’“”•–—˜™�›����\xA0¡¢£₪¥¦§¨©×«¬­®¯°±²³´µ¶·¸¹÷»¼½¾¿ְֱֲֳִֵֶַָֹֺֻּֽ־ֿ׀ׁׂ׃װױײ׳״�������אבגדהוזחטיךכלםמןנסעףפץצקרשת��‎‏�"
+		},
+		"win1255": "windows1255",
+		"cp1255": "windows1255",
+		"windows1256": {
+			"type": "_sbcs",
+			"chars": "€پ‚ƒ„…†‡ˆ‰ٹ‹Œچژڈگ‘’“”•–—ک™ڑ›œ‌‍ں\xA0،¢£¤¥¦§¨©ھ«¬­®¯°±²³´µ¶·¸¹؛»¼½¾؟ہءآأؤإئابةتثجحخدذرزسشصض×طظعغـفقكàلâمنهوçèéêëىيîïًٌٍَôُِ÷ّùْûü‎‏ے"
+		},
+		"win1256": "windows1256",
+		"cp1256": "windows1256",
+		"windows1257": {
+			"type": "_sbcs",
+			"chars": "€�‚�„…†‡�‰�‹�¨ˇ¸�‘’“”•–—�™�›�¯˛�\xA0�¢£¤�¦§Ø©Ŗ«¬­®Æ°±²³´µ¶·ø¹ŗ»¼½¾æĄĮĀĆÄÅĘĒČÉŹĖĢĶĪĻŠŃŅÓŌÕÖ×ŲŁŚŪÜŻŽßąįāćäåęēčéźėģķīļšńņóōõö÷ųłśūüżž˙"
+		},
+		"win1257": "windows1257",
+		"cp1257": "windows1257",
+		"windows1258": {
+			"type": "_sbcs",
+			"chars": "€�‚ƒ„…†‡ˆ‰�‹Œ����‘’“”•–—˜™�›œ��Ÿ\xA0¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂĂÄÅÆÇÈÉÊË̀ÍÎÏĐÑ̉ÓÔƠÖ×ØÙÚÛÜỮßàáâăäåæçèéêë́íîïđṇ̃óôơö÷øùúûüư₫ÿ"
+		},
+		"win1258": "windows1258",
+		"cp1258": "windows1258",
+		"iso88591": {
+			"type": "_sbcs",
+			"chars": "\xA0¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖ×ØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõö÷øùúûüýþÿ"
+		},
+		"cp28591": "iso88591",
+		"iso88592": {
+			"type": "_sbcs",
+			"chars": "\xA0Ą˘Ł¤ĽŚ§¨ŠŞŤŹ­ŽŻ°ą˛ł´ľśˇ¸šşťź˝žżŔÁÂĂÄĹĆÇČÉĘËĚÍÎĎĐŃŇÓÔŐÖ×ŘŮÚŰÜÝŢßŕáâăäĺćçčéęëěíîďđńňóôőö÷řůúűüýţ˙"
+		},
+		"cp28592": "iso88592",
+		"iso88593": {
+			"type": "_sbcs",
+			"chars": "\xA0Ħ˘£¤�Ĥ§¨İŞĞĴ­�Ż°ħ²³´µĥ·¸ışğĵ½�żÀÁÂ�ÄĊĈÇÈÉÊËÌÍÎÏ�ÑÒÓÔĠÖ×ĜÙÚÛÜŬŜßàáâ�äċĉçèéêëìíîï�ñòóôġö÷ĝùúûüŭŝ˙"
+		},
+		"cp28593": "iso88593",
+		"iso88594": {
+			"type": "_sbcs",
+			"chars": "\xA0ĄĸŖ¤ĨĻ§¨ŠĒĢŦ­Ž¯°ą˛ŗ´ĩļˇ¸šēģŧŊžŋĀÁÂÃÄÅÆĮČÉĘËĖÍÎĪĐŅŌĶÔÕÖ×ØŲÚÛÜŨŪßāáâãäåæįčéęëėíîīđņōķôõö÷øųúûüũū˙"
+		},
+		"cp28594": "iso88594",
+		"iso88595": {
+			"type": "_sbcs",
+			"chars": "\xA0ЁЂЃЄЅІЇЈЉЊЋЌ­ЎЏАБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдежзийклмнопрстуфхцчшщъыьэюя№ёђѓєѕіїјљњћќ§ўџ"
+		},
+		"cp28595": "iso88595",
+		"iso88596": {
+			"type": "_sbcs",
+			"chars": "\xA0���¤�������،­�������������؛���؟�ءآأؤإئابةتثجحخدذرزسشصضطظعغ�����ـفقكلمنهوىيًٌٍَُِّْ�������������"
+		},
+		"cp28596": "iso88596",
+		"iso88597": {
+			"type": "_sbcs",
+			"chars": "\xA0‘’£€₯¦§¨©ͺ«¬­�―°±²³΄΅Ά·ΈΉΊ»Ό½ΎΏΐΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡ�ΣΤΥΦΧΨΩΪΫάέήίΰαβγδεζηθικλμνξοπρςστυφχψωϊϋόύώ�"
+		},
+		"cp28597": "iso88597",
+		"iso88598": {
+			"type": "_sbcs",
+			"chars": "\xA0�¢£¤¥¦§¨©×«¬­®¯°±²³´µ¶·¸¹÷»¼½¾��������������������������������‗אבגדהוזחטיךכלםמןנסעףפץצקרשת��‎‏�"
+		},
+		"cp28598": "iso88598",
+		"iso88599": {
+			"type": "_sbcs",
+			"chars": "\xA0¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏĞÑÒÓÔÕÖ×ØÙÚÛÜİŞßàáâãäåæçèéêëìíîïğñòóôõö÷øùúûüışÿ"
+		},
+		"cp28599": "iso88599",
+		"iso885910": {
+			"type": "_sbcs",
+			"chars": "\xA0ĄĒĢĪĨĶ§ĻĐŠŦŽ­ŪŊ°ąēģīĩķ·ļđšŧž―ūŋĀÁÂÃÄÅÆĮČÉĘËĖÍÎÏÐŅŌÓÔÕÖŨØŲÚÛÜÝÞßāáâãäåæįčéęëėíîïðņōóôõöũøųúûüýþĸ"
+		},
+		"cp28600": "iso885910",
+		"iso885911": {
+			"type": "_sbcs",
+			"chars": "\xA0กขฃคฅฆงจฉชซฌญฎฏฐฑฒณดตถทธนบปผฝพฟภมยรฤลฦวศษสหฬอฮฯะัาำิีึืฺุู����฿เแโใไๅๆ็่้๊๋์ํ๎๏๐๑๒๓๔๕๖๗๘๙๚๛����"
+		},
+		"cp28601": "iso885911",
+		"iso885913": {
+			"type": "_sbcs",
+			"chars": "\xA0”¢£¤„¦§Ø©Ŗ«¬­®Æ°±²³“µ¶·ø¹ŗ»¼½¾æĄĮĀĆÄÅĘĒČÉŹĖĢĶĪĻŠŃŅÓŌÕÖ×ŲŁŚŪÜŻŽßąįāćäåęēčéźėģķīļšńņóōõö÷ųłśūüżž’"
+		},
+		"cp28603": "iso885913",
+		"iso885914": {
+			"type": "_sbcs",
+			"chars": "\xA0Ḃḃ£ĊċḊ§Ẁ©ẂḋỲ­®ŸḞḟĠġṀṁ¶ṖẁṗẃṠỳẄẅṡÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏŴÑÒÓÔÕÖṪØÙÚÛÜÝŶßàáâãäåæçèéêëìíîïŵñòóôõöṫøùúûüýŷÿ"
+		},
+		"cp28604": "iso885914",
+		"iso885915": {
+			"type": "_sbcs",
+			"chars": "\xA0¡¢£€¥Š§š©ª«¬­®¯°±²³Žµ¶·ž¹º»ŒœŸ¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖ×ØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõö÷øùúûüýþÿ"
+		},
+		"cp28605": "iso885915",
+		"iso885916": {
+			"type": "_sbcs",
+			"chars": "\xA0ĄąŁ€„Š§š©Ș«Ź­źŻ°±ČłŽ”¶·žčș»ŒœŸżÀÁÂĂÄĆÆÇÈÉÊËÌÍÎÏĐŃÒÓÔŐÖŚŰÙÚÛÜĘȚßàáâăäćæçèéêëìíîïđńòóôőöśűùúûüęțÿ"
+		},
+		"cp28606": "iso885916",
+		"cp437": {
+			"type": "_sbcs",
+			"chars": "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\xA0"
+		},
+		"ibm437": "cp437",
+		"csibm437": "cp437",
+		"cp737": {
+			"type": "_sbcs",
+			"chars": "ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩαβγδεζηθικλμνξοπρσςτυφχψ░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀ωάέήϊίόύϋώΆΈΉΊΌΎΏ±≥≤ΪΫ÷≈°∙·√ⁿ²■\xA0"
+		},
+		"ibm737": "cp737",
+		"csibm737": "cp737",
+		"cp775": {
+			"type": "_sbcs",
+			"chars": "ĆüéāäģåćłēŖŗīŹÄÅÉæÆōöĢ¢ŚśÖÜø£Ø×¤ĀĪóŻżź”¦©®¬½¼Ł«»░▒▓│┤ĄČĘĖ╣║╗╝ĮŠ┐└┴┬├─┼ŲŪ╚╔╩╦╠═╬Žąčęėįšųūž┘┌█▄▌▐▀ÓßŌŃõÕµńĶķĻļņĒŅ’­±“¾¶§÷„°∙·¹³²■\xA0"
+		},
+		"ibm775": "cp775",
+		"csibm775": "cp775",
+		"cp850": {
+			"type": "_sbcs",
+			"chars": "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£Ø×ƒáíóúñÑªº¿®¬½¼¡«»░▒▓│┤ÁÂÀ©╣║╗╝¢¥┐└┴┬├─┼ãÃ╚╔╩╦╠═╬¤ðÐÊËÈıÍÎÏ┘┌█▄¦Ì▀ÓßÔÒõÕµþÞÚÛÙýÝ¯´­±‗¾¶§÷¸°¨·¹³²■\xA0"
+		},
+		"ibm850": "cp850",
+		"csibm850": "cp850",
+		"cp852": {
+			"type": "_sbcs",
+			"chars": "ÇüéâäůćçłëŐőîŹÄĆÉĹĺôöĽľŚśÖÜŤťŁ×čáíóúĄąŽžĘę¬źČş«»░▒▓│┤ÁÂĚŞ╣║╗╝Żż┐└┴┬├─┼Ăă╚╔╩╦╠═╬¤đĐĎËďŇÍÎě┘┌█▄ŢŮ▀ÓßÔŃńňŠšŔÚŕŰýÝţ´­˝˛ˇ˘§÷¸°¨˙űŘř■\xA0"
+		},
+		"ibm852": "cp852",
+		"csibm852": "cp852",
+		"cp855": {
+			"type": "_sbcs",
+			"chars": "ђЂѓЃёЁєЄѕЅіІїЇјЈљЉњЊћЋќЌўЎџЏюЮъЪаАбБцЦдДеЕфФгГ«»░▒▓│┤хХиИ╣║╗╝йЙ┐└┴┬├─┼кК╚╔╩╦╠═╬¤лЛмМнНоОп┘┌█▄Пя▀ЯрРсСтТуУжЖвВьЬ№­ыЫзЗшШэЭщЩчЧ§■\xA0"
+		},
+		"ibm855": "cp855",
+		"csibm855": "cp855",
+		"cp856": {
+			"type": "_sbcs",
+			"chars": "אבגדהוזחטיךכלםמןנסעףפץצקרשת�£�×����������®¬½¼�«»░▒▓│┤���©╣║╗╝¢¥┐└┴┬├─┼��╚╔╩╦╠═╬¤���������┘┌█▄¦�▀������µ�������¯´­±‗¾¶§÷¸°¨·¹³²■\xA0"
+		},
+		"ibm856": "cp856",
+		"csibm856": "cp856",
+		"cp857": {
+			"type": "_sbcs",
+			"chars": "ÇüéâäàåçêëèïîıÄÅÉæÆôöòûùİÖÜø£ØŞşáíóúñÑĞğ¿®¬½¼¡«»░▒▓│┤ÁÂÀ©╣║╗╝¢¥┐└┴┬├─┼ãÃ╚╔╩╦╠═╬¤ºªÊËÈ�ÍÎÏ┘┌█▄¦Ì▀ÓßÔÒõÕµ�×ÚÛÙìÿ¯´­±�¾¶§÷¸°¨·¹³²■\xA0"
+		},
+		"ibm857": "cp857",
+		"csibm857": "cp857",
+		"cp858": {
+			"type": "_sbcs",
+			"chars": "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£Ø×ƒáíóúñÑªº¿®¬½¼¡«»░▒▓│┤ÁÂÀ©╣║╗╝¢¥┐└┴┬├─┼ãÃ╚╔╩╦╠═╬¤ðÐÊËÈ€ÍÎÏ┘┌█▄¦Ì▀ÓßÔÒõÕµþÞÚÛÙýÝ¯´­±‗¾¶§÷¸°¨·¹³²■\xA0"
+		},
+		"ibm858": "cp858",
+		"csibm858": "cp858",
+		"cp860": {
+			"type": "_sbcs",
+			"chars": "ÇüéâãàÁçêÊèÍÔìÃÂÉÀÈôõòÚùÌÕÜ¢£Ù₧ÓáíóúñÑªº¿Ò¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\xA0"
+		},
+		"ibm860": "cp860",
+		"csibm860": "cp860",
+		"cp861": {
+			"type": "_sbcs",
+			"chars": "ÇüéâäàåçêëèÐðÞÄÅÉæÆôöþûÝýÖÜø£Ø₧ƒáíóúÁÍÓÚ¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\xA0"
+		},
+		"ibm861": "cp861",
+		"csibm861": "cp861",
+		"cp862": {
+			"type": "_sbcs",
+			"chars": "אבגדהוזחטיךכלםמןנסעףפץצקרשת¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\xA0"
+		},
+		"ibm862": "cp862",
+		"csibm862": "cp862",
+		"cp863": {
+			"type": "_sbcs",
+			"chars": "ÇüéâÂà¶çêëèïî‗À§ÉÈÊôËÏûù¤ÔÜ¢£ÙÛƒ¦´óú¨¸³¯Î⌐¬½¼¾«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\xA0"
+		},
+		"ibm863": "cp863",
+		"csibm863": "cp863",
+		"cp864": {
+			"type": "_sbcs",
+			"chars": "\0\x07\b	\n\v\f\r\x1B !\"#$٪&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~°·∙√▒─│┼┤┬├┴┐┌└┘β∞φ±½¼≈«»ﻷﻸ��ﻻﻼ�\xA0­ﺂ£¤ﺄ��ﺎﺏﺕﺙ،ﺝﺡﺥ٠١٢٣٤٥٦٧٨٩ﻑ؛ﺱﺵﺹ؟¢ﺀﺁﺃﺅﻊﺋﺍﺑﺓﺗﺛﺟﺣﺧﺩﺫﺭﺯﺳﺷﺻﺿﻁﻅﻋﻏ¦¬÷×ﻉـﻓﻗﻛﻟﻣﻧﻫﻭﻯﻳﺽﻌﻎﻍﻡﹽّﻥﻩﻬﻰﻲﻐﻕﻵﻶﻝﻙﻱ■�"
+		},
+		"ibm864": "cp864",
+		"csibm864": "cp864",
+		"cp865": {
+			"type": "_sbcs",
+			"chars": "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£Ø₧ƒáíóúñÑªº¿⌐¬½¼¡«¤░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\xA0"
+		},
+		"ibm865": "cp865",
+		"csibm865": "cp865",
+		"cp866": {
+			"type": "_sbcs",
+			"chars": "АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдежзийклмноп░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀рстуфхцчшщъыьэюяЁёЄєЇїЎў°∙·√№¤■\xA0"
+		},
+		"ibm866": "cp866",
+		"csibm866": "cp866",
+		"cp869": {
+			"type": "_sbcs",
+			"chars": "������Ά�·¬¦‘’Έ―ΉΊΪΌ��ΎΫ©Ώ²³ά£έήίϊΐόύΑΒΓΔΕΖΗ½ΘΙ«»░▒▓│┤ΚΛΜΝ╣║╗╝ΞΟ┐└┴┬├─┼ΠΡ╚╔╩╦╠═╬ΣΤΥΦΧΨΩαβγ┘┌█▄δε▀ζηθικλμνξοπρσςτ΄­±υφχ§ψ΅°¨ωϋΰώ■\xA0"
+		},
+		"ibm869": "cp869",
+		"csibm869": "cp869",
+		"cp922": {
+			"type": "_sbcs",
+			"chars": "\xA0¡¢£¤¥¦§¨©ª«¬­®‾°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏŠÑÒÓÔÕÖ×ØÙÚÛÜÝŽßàáâãäåæçèéêëìíîïšñòóôõö÷øùúûüýžÿ"
+		},
+		"ibm922": "cp922",
+		"csibm922": "cp922",
+		"cp1046": {
+			"type": "_sbcs",
+			"chars": "ﺈ×÷ﹱ■│─┐┌└┘ﹹﹻﹽﹿﹷﺊﻰﻳﻲﻎﻏﻐﻶﻸﻺﻼ\xA0¤ﺋﺑﺗﺛﺟﺣ،­ﺧﺳ٠١٢٣٤٥٦٧٨٩ﺷ؛ﺻﺿﻊ؟ﻋءآأؤإئابةتثجحخدذرزسشصضطﻇعغﻌﺂﺄﺎﻓـفقكلمنهوىيًٌٍَُِّْﻗﻛﻟﻵﻷﻹﻻﻣﻧﻬﻩ�"
+		},
+		"ibm1046": "cp1046",
+		"csibm1046": "cp1046",
+		"cp1124": {
+			"type": "_sbcs",
+			"chars": "\xA0ЁЂҐЄЅІЇЈЉЊЋЌ­ЎЏАБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдежзийклмнопрстуфхцчшщъыьэюя№ёђґєѕіїјљњћќ§ўџ"
+		},
+		"ibm1124": "cp1124",
+		"csibm1124": "cp1124",
+		"cp1125": {
+			"type": "_sbcs",
+			"chars": "АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдежзийклмноп░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀рстуфхцчшщъыьэюяЁёҐґЄєІіЇї·√№¤■\xA0"
+		},
+		"ibm1125": "cp1125",
+		"csibm1125": "cp1125",
+		"cp1129": {
+			"type": "_sbcs",
+			"chars": "\xA0¡¢£¤¥¦§œ©ª«¬­®¯°±²³Ÿµ¶·Œ¹º»¼½¾¿ÀÁÂĂÄÅÆÇÈÉÊË̀ÍÎÏĐÑ̉ÓÔƠÖ×ØÙÚÛÜỮßàáâăäåæçèéêë́íîïđṇ̃óôơö÷øùúûüư₫ÿ"
+		},
+		"ibm1129": "cp1129",
+		"csibm1129": "cp1129",
+		"cp1133": {
+			"type": "_sbcs",
+			"chars": "\xA0ກຂຄງຈສຊຍດຕຖທນບປຜຝພຟມຢຣລວຫອຮ���ຯະາຳິີຶືຸູຼັົຽ���ເແໂໃໄ່້໊໋໌ໍໆ�ໜໝ₭����������������໐໑໒໓໔໕໖໗໘໙��¢¬¦�"
+		},
+		"ibm1133": "cp1133",
+		"csibm1133": "cp1133",
+		"cp1161": {
+			"type": "_sbcs",
+			"chars": "��������������������������������่กขฃคฅฆงจฉชซฌญฎฏฐฑฒณดตถทธนบปผฝพฟภมยรฤลฦวศษสหฬอฮฯะัาำิีึืฺุู้๊๋€฿เแโใไๅๆ็่้๊๋์ํ๎๏๐๑๒๓๔๕๖๗๘๙๚๛¢¬¦\xA0"
+		},
+		"ibm1161": "cp1161",
+		"csibm1161": "cp1161",
+		"cp1162": {
+			"type": "_sbcs",
+			"chars": "€…‘’“”•–—\xA0กขฃคฅฆงจฉชซฌญฎฏฐฑฒณดตถทธนบปผฝพฟภมยรฤลฦวศษสหฬอฮฯะัาำิีึืฺุู����฿เแโใไๅๆ็่้๊๋์ํ๎๏๐๑๒๓๔๕๖๗๘๙๚๛����"
+		},
+		"ibm1162": "cp1162",
+		"csibm1162": "cp1162",
+		"cp1163": {
+			"type": "_sbcs",
+			"chars": "\xA0¡¢£€¥¦§œ©ª«¬­®¯°±²³Ÿµ¶·Œ¹º»¼½¾¿ÀÁÂĂÄÅÆÇÈÉÊË̀ÍÎÏĐÑ̉ÓÔƠÖ×ØÙÚÛÜỮßàáâăäåæçèéêë́íîïđṇ̃óôơö÷øùúûüư₫ÿ"
+		},
+		"ibm1163": "cp1163",
+		"csibm1163": "cp1163",
+		"maccroatian": {
+			"type": "_sbcs",
+			"chars": "ÄÅÇÉÑÖÜáàâäãåçéèêëíìîïñóòôöõúùûü†°¢£§•¶ß®Š™´¨≠ŽØ∞±≤≥∆µ∂∑∏š∫ªºΩžø¿¡¬√ƒ≈Ć«Č…\xA0ÀÃÕŒœĐ—“”‘’÷◊�©⁄¤‹›Æ»–·‚„‰ÂćÁčÈÍÎÏÌÓÔđÒÚÛÙıˆ˜¯πË˚¸Êæˇ"
+		},
+		"maccyrillic": {
+			"type": "_sbcs",
+			"chars": "АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ†°¢£§•¶І®©™Ђђ≠Ѓѓ∞±≤≥іµ∂ЈЄєЇїЉљЊњјЅ¬√ƒ≈∆«»…\xA0ЋћЌќѕ–—“”‘’÷„ЎўЏџ№Ёёяабвгдежзийклмнопрстуфхцчшщъыьэю¤"
+		},
+		"macgreek": {
+			"type": "_sbcs",
+			"chars": "Ä¹²É³ÖÜ΅àâä΄¨çéèêë£™îï•½‰ôö¦­ùûü†ΓΔΘΛΞΠß®©ΣΪ§≠°·Α±≤≥¥ΒΕΖΗΙΚΜΦΫΨΩάΝ¬ΟΡ≈Τ«»…\xA0ΥΧΆΈœ–―“”‘’÷ΉΊΌΎέήίόΏύαβψδεφγηιξκλμνοπώρστθωςχυζϊϋΐΰ�"
+		},
+		"maciceland": {
+			"type": "_sbcs",
+			"chars": "ÄÅÇÉÑÖÜáàâäãåçéèêëíìîïñóòôöõúùûüÝ°¢£§•¶ß®©™´¨≠ÆØ∞±≤≥¥µ∂∑∏π∫ªºΩæø¿¡¬√ƒ≈∆«»…\xA0ÀÃÕŒœ–—“”‘’÷◊ÿŸ⁄¤ÐðÞþý·‚„‰ÂÊÁËÈÍÎÏÌÓÔ�ÒÚÛÙıˆ˜¯˘˙˚¸˝˛ˇ"
+		},
+		"macroman": {
+			"type": "_sbcs",
+			"chars": "ÄÅÇÉÑÖÜáàâäãåçéèêëíìîïñóòôöõúùûü†°¢£§•¶ß®©™´¨≠ÆØ∞±≤≥¥µ∂∑∏π∫ªºΩæø¿¡¬√ƒ≈∆«»…\xA0ÀÃÕŒœ–—“”‘’÷◊ÿŸ⁄¤‹›ﬁﬂ‡·‚„‰ÂÊÁËÈÍÎÏÌÓÔ�ÒÚÛÙıˆ˜¯˘˙˚¸˝˛ˇ"
+		},
+		"macromania": {
+			"type": "_sbcs",
+			"chars": "ÄÅÇÉÑÖÜáàâäãåçéèêëíìîïñóòôöõúùûü†°¢£§•¶ß®©™´¨≠ĂŞ∞±≤≥¥µ∂∑∏π∫ªºΩăş¿¡¬√ƒ≈∆«»…\xA0ÀÃÕŒœ–—“”‘’÷◊ÿŸ⁄¤‹›Ţţ‡·‚„‰ÂÊÁËÈÍÎÏÌÓÔ�ÒÚÛÙıˆ˜¯˘˙˚¸˝˛ˇ"
+		},
+		"macthai": {
+			"type": "_sbcs",
+			"chars": "«»…“”�•‘’�\xA0กขฃคฅฆงจฉชซฌญฎฏฐฑฒณดตถทธนบปผฝพฟภมยรฤลฦวศษสหฬอฮฯะัาำิีึืฺุู﻿​–—฿เแโใไๅๆ็่้๊๋์ํ™๏๐๑๒๓๔๕๖๗๘๙®©����"
+		},
+		"macturkish": {
+			"type": "_sbcs",
+			"chars": "ÄÅÇÉÑÖÜáàâäãåçéèêëíìîïñóòôöõúùûü†°¢£§•¶ß®©™´¨≠ÆØ∞±≤≥¥µ∂∑∏π∫ªºΩæø¿¡¬√ƒ≈∆«»…\xA0ÀÃÕŒœ–—“”‘’÷◊ÿŸĞğİıŞş‡·‚„‰ÂÊÁËÈÍÎÏÌÓÔ�ÒÚÛÙ�ˆ˜¯˘˙˚¸˝˛ˇ"
+		},
+		"macukraine": {
+			"type": "_sbcs",
+			"chars": "АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ†°Ґ£§•¶І®©™Ђђ≠Ѓѓ∞±≤≥іµґЈЄєЇїЉљЊњјЅ¬√ƒ≈∆«»…\xA0ЋћЌќѕ–—“”‘’÷„ЎўЏџ№Ёёяабвгдежзийклмнопрстуфхцчшщъыьэю¤"
+		},
+		"koi8r": {
+			"type": "_sbcs",
+			"chars": "─│┌┐└┘├┤┬┴┼▀▄█▌▐░▒▓⌠■∙√≈≤≥\xA0⌡°²·÷═║╒ё╓╔╕╖╗╘╙╚╛╜╝╞╟╠╡Ё╢╣╤╥╦╧╨╩╪╫╬©юабцдефгхийклмнопярстужвьызшэщчъЮАБЦДЕФГХИЙКЛМНОПЯРСТУЖВЬЫЗШЭЩЧЪ"
+		},
+		"koi8u": {
+			"type": "_sbcs",
+			"chars": "─│┌┐└┘├┤┬┴┼▀▄█▌▐░▒▓⌠■∙√≈≤≥\xA0⌡°²·÷═║╒ёє╔ії╗╘╙╚╛ґ╝╞╟╠╡ЁЄ╣ІЇ╦╧╨╩╪Ґ╬©юабцдефгхийклмнопярстужвьызшэщчъЮАБЦДЕФГХИЙКЛМНОПЯРСТУЖВЬЫЗШЭЩЧЪ"
+		},
+		"koi8ru": {
+			"type": "_sbcs",
+			"chars": "─│┌┐└┘├┤┬┴┼▀▄█▌▐░▒▓⌠■∙√≈≤≥\xA0⌡°²·÷═║╒ёє╔ії╗╘╙╚╛ґў╞╟╠╡ЁЄ╣ІЇ╦╧╨╩╪ҐЎ©юабцдефгхийклмнопярстужвьызшэщчъЮАБЦДЕФГХИЙКЛМНОПЯРСТУЖВЬЫЗШЭЩЧЪ"
+		},
+		"koi8t": {
+			"type": "_sbcs",
+			"chars": "қғ‚Ғ„…†‡�‰ҳ‹ҲҷҶ�Қ‘’“”•–—�™�›�����ӯӮё¤ӣ¦§���«¬­®�°±²Ё�Ӣ¶·�№�»���©юабцдефгхийклмнопярстужвьызшэщчъЮАБЦДЕФГХИЙКЛМНОПЯРСТУЖВЬЫЗШЭЩЧЪ"
+		},
+		"armscii8": {
+			"type": "_sbcs",
+			"chars": "\xA0�և։)(»«—.՝,-֊…՜՛՞ԱաԲբԳգԴդԵեԶզԷէԸըԹթԺժԻիԼլԽխԾծԿկՀհՁձՂղՃճՄմՅյՆնՇշՈոՉչՊպՋջՌռՍսՎվՏտՐրՑցՒւՓփՔքՕօՖֆ՚�"
+		},
+		"rk1048": {
+			"type": "_sbcs",
+			"chars": "ЂЃ‚ѓ„…†‡€‰Љ‹ЊҚҺЏђ‘’“”•–—�™љ›њқһџ\xA0ҰұӘ¤Ө¦§Ё©Ғ«¬­®Ү°±Ііөµ¶·ё№ғ»әҢңүАБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдежзийклмнопрстуфхцчшщъыьэюя"
+		},
+		"tcvn": {
+			"type": "_sbcs",
+			"chars": "\0ÚỤỪỬỮ\x07\b	\n\v\f\rỨỰỲỶỸÝỴ\x1B !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~ÀẢÃÁẠẶẬÈẺẼÉẸỆÌỈĨÍỊÒỎÕÓỌỘỜỞỠỚỢÙỦŨ\xA0ĂÂÊÔƠƯĐăâêôơưđẶ̀̀̉̃́àảãáạẲằẳẵắẴẮẦẨẪẤỀặầẩẫấậèỂẻẽéẹềểễếệìỉỄẾỒĩíịòỔỏõóọồổỗốộờởỡớợùỖủũúụừửữứựỳỷỹýỵỐ"
+		},
+		"georgianacademy": {
+			"type": "_sbcs",
+			"chars": "‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ\xA0¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿აბგდევზთიკლმნოპჟრსტუფქღყშჩცძწჭხჯჰჱჲჳჴჵჶçèéêëìíîïðñòóôõö÷øùúûüýþÿ"
+		},
+		"georgianps": {
+			"type": "_sbcs",
+			"chars": "‚ƒ„…†‡ˆ‰Š‹Œ‘’“”•–—˜™š›œŸ\xA0¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿აბგდევზჱთიკლმნჲოპჟრსტჳუფქღყშჩცძწჭხჴჯჰჵæçèéêëìíîïðñòóôõö÷øùúûüýþÿ"
+		},
+		"pt154": {
+			"type": "_sbcs",
+			"chars": "ҖҒӮғ„…ҶҮҲүҠӢҢҚҺҸҗ‘’“”•–—ҳҷҡӣңқһҹ\xA0ЎўЈӨҘҰ§Ё©Ә«¬ӯ®Ҝ°ұІіҙө¶·ё№ә»јҪҫҝАБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдежзийклмнопрстуфхцчшщъыьэюя"
+		},
+		"viscii": {
+			"type": "_sbcs",
+			"chars": "\0ẲẴẪ\x07\b	\n\v\f\rỶỸ\x1BỴ !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~ẠẮẰẶẤẦẨẬẼẸẾỀỂỄỆỐỒỔỖỘỢỚỜỞỊỎỌỈỦŨỤỲÕắằặấầẩậẽẹếềểễệốồổỗỠƠộờởịỰỨỪỬơớƯÀÁÂÃẢĂẳẵÈÉÊẺÌÍĨỳĐứÒÓÔạỷừửÙÚỹỵÝỡưàáâãảăữẫèéêẻìíĩỉđựòóôõỏọụùúũủýợỮ"
+		},
+		"iso646cn": {
+			"type": "_sbcs",
+			"chars": "\0\x07\b	\n\v\f\r\x1B !\"#¥%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}‾��������������������������������������������������������������������������������������������������������������������������������"
+		},
+		"iso646jp": {
+			"type": "_sbcs",
+			"chars": "\0\x07\b	\n\v\f\r\x1B !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[¥]^_`abcdefghijklmnopqrstuvwxyz{|}‾��������������������������������������������������������������������������������������������������������������������������������"
+		},
+		"hproman8": {
+			"type": "_sbcs",
+			"chars": "\xA0ÀÂÈÊËÎÏ´ˋˆ¨˜ÙÛ₤¯Ýý°ÇçÑñ¡¿¤£¥§ƒ¢âêôûáéóúàèòùäëöüÅîØÆåíøæÄìÖÜÉïßÔÁÃãÐðÍÌÓÒÕõŠšÚŸÿÞþ·µ¶¾—¼½ªº«■»±�"
+		},
+		"macintosh": {
+			"type": "_sbcs",
+			"chars": "ÄÅÇÉÑÖÜáàâäãåçéèêëíìîïñóòôöõúùûü†°¢£§•¶ß®©™´¨≠ÆØ∞±≤≥¥µ∂∑∏π∫ªºΩæø¿¡¬√ƒ≈∆«»…\xA0ÀÃÕŒœ–—“”‘’÷◊ÿŸ⁄¤‹›ﬁﬂ‡·‚„‰ÂÊÁËÈÍÎÏÌÓÔ�ÒÚÛÙıˆ˜¯˘˙˚¸˝˛ˇ"
+		},
+		"ascii": {
+			"type": "_sbcs",
+			"chars": "��������������������������������������������������������������������������������������������������������������������������������"
+		},
+		"tis620": {
+			"type": "_sbcs",
+			"chars": "���������������������������������กขฃคฅฆงจฉชซฌญฎฏฐฑฒณดตถทธนบปผฝพฟภมยรฤลฦวศษสหฬอฮฯะัาำิีึืฺุู����฿เแโใไๅๆ็่้๊๋์ํ๎๏๐๑๒๓๔๕๖๗๘๙๚๛����"
 		}
 	};
 }));
@@ -10371,22 +10371,22 @@ var require_unpipe = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* Module exports.
 	* @public
 	*/
+	module.exports = unpipe;
 	/**
 	* Determine if there are Node.js pipe-like data listeners.
 	* @private
 	*/
+	function hasPipeDataListeners(stream) {
+		var listeners = stream.listeners("data");
+		for (var i = 0; i < listeners.length; i++) if (listeners[i].name === "ondata") return true;
+		return false;
+	}
 	/**
 	* Unpipe a stream from all destinations.
 	*
 	* @param {object} stream
 	* @public
 	*/
-	module.exports = unpipe;
-	function hasPipeDataListeners(stream) {
-		var listeners = stream.listeners("data");
-		for (var i = 0; i < listeners.length; i++) if (listeners[i].name === "ondata") return true;
-		return false;
-	}
 	function unpipe(stream) {
 		if (!stream) throw new TypeError("argument stream is required");
 		if (typeof stream.unpipe === "function") {
@@ -10416,60 +10416,27 @@ var require_raw_body = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* Module dependencies.
 	* @private
 	*/
+	var asyncHooks = tryRequireAsyncHooks();
+	var bytes = require_bytes();
+	var createError = require_http_errors();
+	var iconv = require_lib$4();
+	var unpipe = require_unpipe();
 	/**
 	* Module exports.
 	* @public
 	*/
+	module.exports = getRawBody;
 	/**
 	* Module variables.
 	* @private
 	*/
+	var ICONV_ENCODING_MESSAGE_REGEXP = /^Encoding not recognized: /;
 	/**
 	* Get the decoder for a given encoding.
 	*
 	* @param {string} encoding
 	* @private
 	*/
-	/**
-	* Get the raw body of a stream (typically HTTP).
-	*
-	* @param {object} stream
-	* @param {object|string|function} [options]
-	* @param {function} [callback]
-	* @public
-	*/
-	/**
-	* Halt a stream.
-	*
-	* @param {Object} stream
-	* @private
-	*/
-	/**
-	* Read the data from the stream.
-	*
-	* @param {object} stream
-	* @param {string} encoding
-	* @param {number} length
-	* @param {number} limit
-	* @param {function} callback
-	* @public
-	*/
-	/**
-	* Try to require async_hooks
-	* @private
-	*/
-	/**
-	* Wrap function with async resource, if possible.
-	* AsyncResource.bind static method backported.
-	* @private
-	*/
-	var asyncHooks = tryRequireAsyncHooks();
-	var bytes = require_bytes();
-	var createError = require_http_errors();
-	var iconv = require_lib$4();
-	var unpipe = require_unpipe();
-	module.exports = getRawBody;
-	var ICONV_ENCODING_MESSAGE_REGEXP = /^Encoding not recognized: /;
 	function getDecoder(encoding) {
 		if (!encoding) return null;
 		try {
@@ -10482,6 +10449,14 @@ var require_raw_body = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			});
 		}
 	}
+	/**
+	* Get the raw body of a stream (typically HTTP).
+	*
+	* @param {object} stream
+	* @param {object|string|function} [options]
+	* @param {function} [callback]
+	* @public
+	*/
 	function getRawBody(stream, options, callback) {
 		var done = callback;
 		var opts = options || {};
@@ -10505,10 +10480,26 @@ var require_raw_body = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			});
 		});
 	}
+	/**
+	* Halt a stream.
+	*
+	* @param {Object} stream
+	* @private
+	*/
 	function halt(stream) {
 		unpipe(stream);
 		if (typeof stream.pause === "function") stream.pause();
 	}
+	/**
+	* Read the data from the stream.
+	*
+	* @param {object} stream
+	* @param {string} encoding
+	* @param {number} length
+	* @param {number} limit
+	* @param {function} callback
+	* @public
+	*/
 	function readStream(stream, encoding, length, limit, callback) {
 		var complete = false;
 		var sync = true;
@@ -10588,6 +10579,10 @@ var require_raw_body = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			stream.removeListener("close", cleanup);
 		}
 	}
+	/**
+	* Try to require async_hooks
+	* @private
+	*/
 	function tryRequireAsyncHooks() {
 		try {
 			return __require("async_hooks");
@@ -10595,6 +10590,11 @@ var require_raw_body = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			return {};
 		}
 	}
+	/**
+	* Wrap function with async resource, if possible.
+	* AsyncResource.bind static method backported.
+	* @private
+	*/
 	function wrap(fn) {
 		var res;
 		if (asyncHooks.AsyncResource) res = new asyncHooks.AsyncResource(fn.name || "bound-anonymous-fn");
@@ -10614,6 +10614,7 @@ var require_ee_first = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* Module exports.
 	* @public
 	*/
+	module.exports = first;
 	/**
 	* Get the first event in a set of event emitters and event pairs.
 	*
@@ -10621,11 +10622,6 @@ var require_ee_first = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @param {function} done
 	* @public
 	*/
-	/**
-	* Create the event listener.
-	* @private
-	*/
-	module.exports = first;
 	function first(stuff, done) {
 		if (!Array.isArray(stuff)) throw new TypeError("arg must be an array of [ee, events...] arrays");
 		var cleanups = [];
@@ -10661,6 +10657,10 @@ var require_ee_first = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		thunk.cancel = cleanup;
 		return thunk;
 	}
+	/**
+	* Create the event listener.
+	* @private
+	*/
 	function listener(event, done) {
 		return function onevent(arg1) {
 			var args = new Array(arguments.length);
@@ -10684,15 +10684,22 @@ var require_on_finished = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* Module exports.
 	* @public
 	*/
+	module.exports = onFinished;
+	module.exports.isFinished = isFinished;
 	/**
 	* Module dependencies.
 	* @private
 	*/
+	var asyncHooks = tryRequireAsyncHooks();
+	var first = require_ee_first();
 	/**
 	* Variables.
 	* @private
 	*/
 	/* istanbul ignore next */
+	var defer = typeof setImmediate === "function" ? setImmediate : function(fn) {
+		process.nextTick(fn.bind.apply(fn, arguments));
+	};
 	/**
 	* Invoke callback when the response has finished, useful for
 	* cleaning up resources afterwards.
@@ -10702,59 +10709,6 @@ var require_on_finished = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @return {object}
 	* @public
 	*/
-	/**
-	* Determine if message is already finished.
-	*
-	* @param {object} msg
-	* @return {boolean}
-	* @public
-	*/
-	/**
-	* Attach a finished listener to the message.
-	*
-	* @param {object} msg
-	* @param {function} callback
-	* @private
-	*/
-	// istanbul ignore next: node.js 0.8 patch
-	/**
-	* Attach the listener to the message.
-	*
-	* @param {object} msg
-	* @return {function}
-	* @private
-	*/
-	/**
-	* Create listener on message.
-	*
-	* @param {object} msg
-	* @return {function}
-	* @private
-	*/
-	/**
-	* Patch ServerResponse.prototype.assignSocket for node.js 0.8.
-	*
-	* @param {ServerResponse} res
-	* @param {function} callback
-	* @private
-	*/
-	// istanbul ignore next: node.js 0.8 patch
-	/**
-	* Try to require async_hooks
-	* @private
-	*/
-	/**
-	* Wrap function with async resource, if possible.
-	* AsyncResource.bind static method backported.
-	* @private
-	*/
-	module.exports = onFinished;
-	module.exports.isFinished = isFinished;
-	var asyncHooks = tryRequireAsyncHooks();
-	var first = require_ee_first();
-	var defer = typeof setImmediate === "function" ? setImmediate : function(fn) {
-		process.nextTick(fn.bind.apply(fn, arguments));
-	};
 	function onFinished(msg, listener) {
 		if (isFinished(msg) !== false) {
 			defer(listener, null, msg);
@@ -10763,11 +10717,25 @@ var require_on_finished = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		attachListener(msg, wrap(listener));
 		return msg;
 	}
+	/**
+	* Determine if message is already finished.
+	*
+	* @param {object} msg
+	* @return {boolean}
+	* @public
+	*/
 	function isFinished(msg) {
 		var socket = msg.socket;
 		if (typeof msg.finished === "boolean") return Boolean(msg.finished || socket && !socket.writable);
 		if (typeof msg.complete === "boolean") return Boolean(msg.upgrade || !socket || !socket.readable || msg.complete && !msg.readable);
 	}
+	/**
+	* Attach a finished listener to the message.
+	*
+	* @param {object} msg
+	* @param {function} callback
+	* @private
+	*/
 	function attachFinishedListener(msg, callback) {
 		var eeMsg;
 		var eeSocket;
@@ -10798,8 +10766,17 @@ var require_on_finished = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			return;
 		}
 		msg.on("socket", onSocket);
-		if (msg.socket === void 0) patchAssignSocket(msg, onSocket);
+		if (msg.socket === void 0)
+ // istanbul ignore next: node.js 0.8 patch
+		patchAssignSocket(msg, onSocket);
 	}
+	/**
+	* Attach the listener to the message.
+	*
+	* @param {object} msg
+	* @return {function}
+	* @private
+	*/
 	function attachListener(msg, listener) {
 		var attached = msg.__onFinished;
 		if (!attached || !attached.queue) {
@@ -10808,6 +10785,13 @@ var require_on_finished = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		}
 		attached.queue.push(listener);
 	}
+	/**
+	* Create listener on message.
+	*
+	* @param {object} msg
+	* @return {function}
+	* @private
+	*/
 	function createListener(msg) {
 		function listener(err) {
 			if (msg.__onFinished === listener) msg.__onFinished = null;
@@ -10819,6 +10803,14 @@ var require_on_finished = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		listener.queue = [];
 		return listener;
 	}
+	/**
+	* Patch ServerResponse.prototype.assignSocket for node.js 0.8.
+	*
+	* @param {ServerResponse} res
+	* @param {function} callback
+	* @private
+	*/
+	// istanbul ignore next: node.js 0.8 patch
 	function patchAssignSocket(res, callback) {
 		var assignSocket = res.assignSocket;
 		if (typeof assignSocket !== "function") return;
@@ -10827,6 +10819,10 @@ var require_on_finished = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			callback(socket);
 		};
 	}
+	/**
+	* Try to require async_hooks
+	* @private
+	*/
 	function tryRequireAsyncHooks() {
 		try {
 			return __require("async_hooks");
@@ -10834,6 +10830,11 @@ var require_on_finished = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			return {};
 		}
 	}
+	/**
+	* Wrap function with async resource, if possible.
+	* AsyncResource.bind static method backported.
+	* @private
+	*/
 	function wrap(fn) {
 		var res;
 		if (asyncHooks.AsyncResource) res = new asyncHooks.AsyncResource(fn.name || "bound-anonymous-fn");
@@ -10849,17 +10850,34 @@ var require_dist$3 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	* Copyright(c) 2015 Douglas Christopher Wilson
 	* MIT Licensed
 	*/
+	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.format = format;
 	exports.parse = parse;
 	const TEXT_REGEXP = /^[\u0009\u0020-\u007e\u0080-\u00ff]*$/;
 	const TOKEN_REGEXP = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
+	/**
+	* RegExp to match chars that must be quoted-pair in RFC 9110 sec 5.6.4
+	*/
 	const QUOTE_REGEXP = /[\\"]/g;
+	/**
+	* RegExp to match type in RFC 9110 sec 8.3.1
+	*
+	* media-type = type "/" subtype
+	* type       = token
+	* subtype    = token
+	*/
 	const TYPE_REGEXP = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+\/[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
-	const NullObject = (() => {
+	/**
+	* Null object perf optimization. Faster than `Object.create(null)` and `{ __proto__: null }`.
+	*/
+	const NullObject = /* @__PURE__ */ (() => {
 		const C = function() {};
 		C.prototype = Object.create(null);
 		return C;
 	})();
+	/**
+	* Format an object into a `Content-Type` header.
+	*/
 	function format(obj) {
 		const { type, parameters } = obj;
 		if (!type || !TYPE_REGEXP.test(type)) throw new TypeError(`Invalid type: ${type}`);
@@ -10870,6 +10888,9 @@ var require_dist$3 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 		return result;
 	}
+	/**
+	* Parse a `Content-Type` header.
+	*/
 	function parse(header, options) {
 		const stopChar = options?.comma === true ? COMMA : 65536;
 		const len = header.length;
@@ -10892,6 +10913,9 @@ var require_dist$3 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	const DQUOTE = 34;
 	const BSLASH = 92;
 	const COMMA = 44;
+	/**
+	* Parses the parameters of a `Content-Type` header starting at the given index.
+	*/
 	function parseParameters(header, type, index, len, stopChar) {
 		const parameters = new NullObject();
 		parameter: while (index < len) {
@@ -10941,6 +10965,9 @@ var require_dist$3 = /* @__PURE__ */ __commonJSMin(((exports) => {
 			parameters
 		};
 	}
+	/**
+	* Skip over characters until a semicolon or other exit character.
+	*/
 	function skipValue(str, index, len, stopChar) {
 		while (index < len) {
 			const code = str.charCodeAt(index);
@@ -10949,6 +10976,11 @@ var require_dist$3 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 		return index;
 	}
+	/**
+	* Skip optional whitespace (OWS) in an HTTP header value.
+	*
+	* OWS is defined in RFC 9110 sec 5.6.3 as SP (" ") or HTAB ("\t").
+	*/
 	function skipOWS(header, index, len) {
 		while (index < len) {
 			const char = header.charCodeAt(index);
@@ -10957,6 +10989,11 @@ var require_dist$3 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 		return index;
 	}
+	/**
+	* Trim optional whitespace (OWS) from the end of a substring.
+	*
+	* OWS is defined in RFC 9110 sec 5.6.3 as SP (" ") or HTAB ("\t").
+	*/
 	function trailingOWS(header, start, end) {
 		while (end > start) {
 			const char = header.charCodeAt(end - 1);
@@ -10965,6 +11002,9 @@ var require_dist$3 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 		return end;
 	}
+	/**
+	* Serialize a parameter value.
+	*/
 	function qstring(str) {
 		if (TOKEN_REGEXP.test(str)) return str;
 		if (TEXT_REGEXP.test(str)) return `"${str.replace(QUOTE_REGEXP, "\\$&")}"`;
@@ -18658,47 +18698,19 @@ var require_mime_types = /* @__PURE__ */ __commonJSMin(((exports) => {
 	* Module dependencies.
 	* @private
 	*/
+	var db = require_mime_db();
+	var extname = __require("path").extname;
+	var mimeScore = require_mimeScore();
 	/**
 	* Module variables.
 	* @private
 	*/
+	var EXTRACT_TYPE_REGEXP = /^\s*([^;\s]*)(?:;|\s|$)/;
+	var TEXT_TYPE_REGEXP = /^text\//i;
 	/**
 	* Module exports.
 	* @public
 	*/
-	/**
-	* Get the default charset for a MIME type.
-	*
-	* @param {string} type
-	* @return {false|string}
-	*/
-	/**
-	* Create a full Content-Type header given a MIME type or extension.
-	*
-	* @param {string} str
-	* @return {false|string}
-	*/
-	/**
-	* Get the default extension for a MIME type.
-	*
-	* @param {string} type
-	* @return {false|string}
-	*/
-	/**
-	* Lookup the MIME type for a file path/extension.
-	*
-	* @param {string} path
-	* @return {false|string}
-	*/
-	/**
-	* Populate the extensions and types maps.
-	* @private
-	*/
-	var db = require_mime_db();
-	var extname = __require("path").extname;
-	var mimeScore = require_mimeScore();
-	var EXTRACT_TYPE_REGEXP = /^\s*([^;\s]*)(?:;|\s|$)/;
-	var TEXT_TYPE_REGEXP = /^text\//i;
 	exports.charset = charset;
 	exports.charsets = { lookup: charset };
 	exports.contentType = contentType;
@@ -18708,6 +18720,12 @@ var require_mime_types = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.types = Object.create(null);
 	exports._extensionConflicts = [];
 	populateMaps(exports.extensions, exports.types);
+	/**
+	* Get the default charset for a MIME type.
+	*
+	* @param {string} type
+	* @return {false|string}
+	*/
 	function charset(type) {
 		if (!type || typeof type !== "string") return false;
 		var match = EXTRACT_TYPE_REGEXP.exec(type);
@@ -18716,6 +18734,12 @@ var require_mime_types = /* @__PURE__ */ __commonJSMin(((exports) => {
 		if (match && TEXT_TYPE_REGEXP.test(match[1])) return "UTF-8";
 		return false;
 	}
+	/**
+	* Create a full Content-Type header given a MIME type or extension.
+	*
+	* @param {string} str
+	* @return {false|string}
+	*/
 	function contentType(str) {
 		if (!str || typeof str !== "string") return false;
 		var mime = str.indexOf("/") === -1 ? exports.lookup(str) : str;
@@ -18726,6 +18750,12 @@ var require_mime_types = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 		return mime;
 	}
+	/**
+	* Get the default extension for a MIME type.
+	*
+	* @param {string} type
+	* @return {false|string}
+	*/
 	function extension(type) {
 		if (!type || typeof type !== "string") return false;
 		var match = EXTRACT_TYPE_REGEXP.exec(type);
@@ -18733,12 +18763,22 @@ var require_mime_types = /* @__PURE__ */ __commonJSMin(((exports) => {
 		if (!exts || !exts.length) return false;
 		return exts[0];
 	}
+	/**
+	* Lookup the MIME type for a file path/extension.
+	*
+	* @param {string} path
+	* @return {false|string}
+	*/
 	function lookup(path) {
 		if (!path || typeof path !== "string") return false;
 		var extension = extname("x." + path).toLowerCase().slice(1);
 		if (!extension) return false;
 		return exports.types[extension] || false;
 	}
+	/**
+	* Populate the extensions and types maps.
+	* @private
+	*/
 	function populateMaps(extensions, types) {
 		Object.keys(db).forEach(function forEachMimeType(type) {
 			var exts = db[type].extensions;
@@ -18796,9 +18836,15 @@ var require_media_typer = /* @__PURE__ */ __commonJSMin(((exports) => {
 	* ALPHA =  %x41-5A / %x61-7A   ; A-Z / a-z
 	* DIGIT =  %x30-39             ; 0-9
 	*/
+	var SUBTYPE_NAME_REGEXP = /^[A-Za-z0-9][A-Za-z0-9!#$&^_.-]{0,126}$/;
+	var TYPE_NAME_REGEXP = /^[A-Za-z0-9][A-Za-z0-9!#$&^_-]{0,126}$/;
+	var TYPE_REGEXP = /^ *([A-Za-z0-9][A-Za-z0-9!#$&^_-]{0,126})\/([A-Za-z0-9][A-Za-z0-9!#$&^_.+-]{0,126}) *$/;
 	/**
 	* Module exports.
 	*/
+	exports.format = format;
+	exports.parse = parse;
+	exports.test = test;
 	/**
 	* Format object to media type.
 	*
@@ -18806,30 +18852,6 @@ var require_media_typer = /* @__PURE__ */ __commonJSMin(((exports) => {
 	* @return {string}
 	* @public
 	*/
-	/**
-	* Test media type.
-	*
-	* @param {string} string
-	* @return {object}
-	* @public
-	*/
-	/**
-	* Parse media type to object.
-	*
-	* @param {string} string
-	* @return {object}
-	* @public
-	*/
-	/**
-	* Class for MediaType object.
-	* @public
-	*/
-	var SUBTYPE_NAME_REGEXP = /^[A-Za-z0-9][A-Za-z0-9!#$&^_.-]{0,126}$/;
-	var TYPE_NAME_REGEXP = /^[A-Za-z0-9][A-Za-z0-9!#$&^_-]{0,126}$/;
-	var TYPE_REGEXP = /^ *([A-Za-z0-9][A-Za-z0-9!#$&^_-]{0,126})\/([A-Za-z0-9][A-Za-z0-9!#$&^_.+-]{0,126}) *$/;
-	exports.format = format;
-	exports.parse = parse;
-	exports.test = test;
 	function format(obj) {
 		if (!obj || typeof obj !== "object") throw new TypeError("argument obj is required");
 		var subtype = obj.subtype;
@@ -18844,10 +18866,24 @@ var require_media_typer = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 		return string;
 	}
+	/**
+	* Test media type.
+	*
+	* @param {string} string
+	* @return {object}
+	* @public
+	*/
 	function test(string) {
 		if (typeof string !== "string") throw new TypeError("argument string is required to be a string");
 		return TYPE_REGEXP.test(string.toLowerCase());
 	}
+	/**
+	* Parse media type to object.
+	*
+	* @param {string} string
+	* @return {object}
+	* @public
+	*/
 	function parse(string) {
 		if (typeof string !== "string") throw new TypeError("argument string is required to be a string");
 		var match = TYPE_REGEXP.exec(string.toLowerCase());
@@ -18862,6 +18898,10 @@ var require_media_typer = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 		return new MediaType(type, subtype, suffix);
 	}
+	/**
+	* Class for MediaType object.
+	* @public
+	*/
 	function MediaType(type, subtype, suffix) {
 		this.type = type;
 		this.subtype = subtype;
@@ -18881,10 +18921,18 @@ var require_type_is = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* Module dependencies.
 	* @private
 	*/
+	var contentType = require_dist$3();
+	var mime = require_mime_types();
+	var typer = require_media_typer();
 	/**
 	* Module exports.
 	* @public
 	*/
+	module.exports = typeofrequest;
+	module.exports.is = typeis;
+	module.exports.hasBody = hasbody;
+	module.exports.normalize = normalize;
+	module.exports.match = mimeMatch;
 	/**
 	* Compare a `value` content-type with `types`.
 	* Each `type` can be an extension like `html`,
@@ -18898,6 +18946,21 @@ var require_type_is = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @param {Array} types
 	* @public
 	*/
+	function typeis(value, types_) {
+		if (value && typeof value === "object") value = value.headers["content-type"];
+		var i;
+		var types = types_;
+		var val = normalizeType(value);
+		if (!val) return false;
+		if (types && !Array.isArray(types)) {
+			types = new Array(arguments.length - 1);
+			for (i = 0; i < types.length; i++) types[i] = arguments[i + 1];
+		}
+		if (!types || !types.length) return val;
+		var type;
+		for (i = 0; i < types.length; i++) if (mimeMatch(normalize(type = types[i]), val)) return type[0] === "+" || type.indexOf("*") !== -1 ? val : type;
+		return false;
+	}
 	/**
 	* Check if a request has a request body.
 	* A request with a body __must__ either have `transfer-encoding`
@@ -18908,6 +18971,9 @@ var require_type_is = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @return {Boolean}
 	* @public
 	*/
+	function hasbody(req) {
+		return req.headers["transfer-encoding"] !== void 0 || !isNaN(req.headers["content-length"]);
+	}
 	/**
 	* Check if the incoming request contains the "Content-Type"
 	* header field, and it contains any of the give mime `type`s.
@@ -18934,6 +19000,12 @@ var require_type_is = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @return {(String|false|null)}
 	* @public
 	*/
+	function typeofrequest(req, types_) {
+		if (!hasbody(req)) return null;
+		var types = arguments.length > 2 ? Array.prototype.slice.call(arguments, 1) : types_;
+		var value = req.headers["content-type"];
+		return typeis(value, types);
+	}
 	/**
 	* Normalize a mime type.
 	* If it's a shorthand, expand it to a valid mime type.
@@ -18950,6 +19022,15 @@ var require_type_is = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @return {String|false|null}
 	* @public
 	*/
+	function normalize(type) {
+		if (typeof type !== "string") return false;
+		switch (type) {
+			case "urlencoded": return "application/x-www-form-urlencoded";
+			case "multipart": return "multipart/*";
+		}
+		if (type[0] === "+") return "*/*" + type;
+		return type.indexOf("/") === -1 ? mime.lookup(type) : type;
+	}
 	/**
 	* Check if `expected` mime type
 	* matches `actual` mime type with
@@ -18960,54 +19041,6 @@ var require_type_is = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @return {Boolean}
 	* @public
 	*/
-	/**
-	* Normalize a type and remove parameters.
-	*
-	* @param {string} value
-	* @return {(string|null)}
-	* @private
-	*/
-	var contentType = require_dist$3();
-	var mime = require_mime_types();
-	var typer = require_media_typer();
-	module.exports = typeofrequest;
-	module.exports.is = typeis;
-	module.exports.hasBody = hasbody;
-	module.exports.normalize = normalize;
-	module.exports.match = mimeMatch;
-	function typeis(value, types_) {
-		if (value && typeof value === "object") value = value.headers["content-type"];
-		var i;
-		var types = types_;
-		var val = normalizeType(value);
-		if (!val) return false;
-		if (types && !Array.isArray(types)) {
-			types = new Array(arguments.length - 1);
-			for (i = 0; i < types.length; i++) types[i] = arguments[i + 1];
-		}
-		if (!types || !types.length) return val;
-		var type;
-		for (i = 0; i < types.length; i++) if (mimeMatch(normalize(type = types[i]), val)) return type[0] === "+" || type.indexOf("*") !== -1 ? val : type;
-		return false;
-	}
-	function hasbody(req) {
-		return req.headers["transfer-encoding"] !== void 0 || !isNaN(req.headers["content-length"]);
-	}
-	function typeofrequest(req, types_) {
-		if (!hasbody(req)) return null;
-		var types = arguments.length > 2 ? Array.prototype.slice.call(arguments, 1) : types_;
-		var value = req.headers["content-type"];
-		return typeis(value, types);
-	}
-	function normalize(type) {
-		if (typeof type !== "string") return false;
-		switch (type) {
-			case "urlencoded": return "application/x-www-form-urlencoded";
-			case "multipart": return "multipart/*";
-		}
-		if (type[0] === "+") return "*/*" + type;
-		return type.indexOf("/") === -1 ? mime.lookup(type) : type;
-	}
 	function mimeMatch(expected, actual) {
 		if (expected === false) return false;
 		var actualParts = actual.split("/");
@@ -19018,6 +19051,13 @@ var require_type_is = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		if (expectedParts[1] !== "*" && expectedParts[1] !== actualParts[1]) return false;
 		return true;
 	}
+	/**
+	* Normalize a type and remove parameters.
+	*
+	* @param {string} value
+	* @return {(string|null)}
+	* @private
+	*/
 	function normalizeType(value) {
 		if (!value) return null;
 		var type = contentType.parse(value, { parameters: false }).type;
@@ -19030,9 +19070,17 @@ var require_utils$4 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	/**
 	* Module dependencies.
 	*/
+	const bytes = require_bytes();
+	const contentType = require_dist$3();
+	const typeis = require_type_is();
 	/**
 	* Module exports.
 	*/
+	module.exports = {
+		getCharset,
+		normalizeOptions,
+		passthrough
+	};
 	/**
 	* Get the charset of a request.
 	*
@@ -19040,6 +19088,11 @@ var require_utils$4 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @returns {string | undefined}
 	* @private
 	*/
+	function getCharset(req) {
+		const header = req.headers["content-type"];
+		if (!header) return void 0;
+		return contentType.parse(header).parameters.charset?.toLowerCase();
+	}
 	/**
 	* Get the simple type checker.
 	*
@@ -19047,6 +19100,11 @@ var require_utils$4 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @returns {Function}
 	* @private
 	*/
+	function typeChecker(type) {
+		return function checkType(req) {
+			return Boolean(typeis(req, type));
+		};
+	}
 	/**
 	* Normalizes the common options for all parsers.
 	*
@@ -19055,32 +19113,6 @@ var require_utils$4 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @returns {Object}
 	* @private
 	*/
-	/**
-	* Passthrough function that returns input unchanged.
-	* Used by parsers that don't need to transform the data.
-	*
-	* @param {*} value
-	* @returns {*}
-	* @private
-	*/
-	const bytes = require_bytes();
-	const contentType = require_dist$3();
-	const typeis = require_type_is();
-	module.exports = {
-		getCharset,
-		normalizeOptions,
-		passthrough
-	};
-	function getCharset(req) {
-		const header = req.headers["content-type"];
-		if (!header) return void 0;
-		return contentType.parse(header).parameters.charset?.toLowerCase();
-	}
-	function typeChecker(type) {
-		return function checkType(req) {
-			return Boolean(typeis(req, type));
-		};
-	}
 	function normalizeOptions(options, defaultType) {
 		if (!defaultType) throw new TypeError("defaultType must be provided");
 		const inflate = options?.inflate !== false;
@@ -19098,6 +19130,14 @@ var require_utils$4 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			shouldParse: typeof type !== "function" ? typeChecker(type) : type
 		};
 	}
+	/**
+	* Passthrough function that returns input unchanged.
+	* Used by parsers that don't need to transform the data.
+	*
+	* @param {*} value
+	* @returns {*}
+	* @private
+	*/
 	function passthrough(value) {
 		return value;
 	}
@@ -19114,9 +19154,17 @@ var require_read = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* Module dependencies.
 	* @private
 	*/
+	const createError = require_http_errors();
+	const getBody = require_raw_body();
+	const iconv = require_lib$4();
+	const onFinished = require_on_finished();
+	const zlib = __require("node:zlib");
+	const hasBody = require_type_is().hasBody;
+	const { getCharset } = require_utils$4();
 	/**
 	* Module exports.
 	*/
+	module.exports = read;
 	/**
 	* Read a request into a buffer and parse.
 	*
@@ -19128,37 +19176,6 @@ var require_read = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @param {Object} options
 	* @private
 	*/
-	/**
-	* Get the content stream of the request.
-	*
-	* @param {Object} req
-	* @param {Function} debug
-	* @param {boolean} inflate
-	* @returns {Object}
-	* @private
-	*/
-	/**
-	* Create a decompression stream for the given encoding.
-	* @param {string} encoding
-	* @param {Function} debug
-	* @returns {Object}
-	* @private
-	*/
-	/**
-	* Dump the contents of a request.
-	*
-	* @param {Object} req
-	* @param {Function} callback
-	* @private
-	*/
-	const createError = require_http_errors();
-	const getBody = require_raw_body();
-	const iconv = require_lib$4();
-	const onFinished = require_on_finished();
-	const zlib = __require("node:zlib");
-	const hasBody = require_type_is().hasBody;
-	const { getCharset } = require_utils$4();
-	module.exports = read;
 	function read(req, res, next, parse, debug, options) {
 		if (onFinished.isFinished(req)) {
 			debug("body already parsed");
@@ -19249,6 +19266,15 @@ var require_read = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			next();
 		});
 	}
+	/**
+	* Get the content stream of the request.
+	*
+	* @param {Object} req
+	* @param {Function} debug
+	* @param {boolean} inflate
+	* @returns {Object}
+	* @private
+	*/
 	function contentstream(req, debug, inflate) {
 		const encoding = (req.headers["content-encoding"] || "identity").toLowerCase();
 		const length = req.headers["content-length"];
@@ -19265,6 +19291,13 @@ var require_read = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		req.pipe(stream);
 		return stream;
 	}
+	/**
+	* Create a decompression stream for the given encoding.
+	* @param {string} encoding
+	* @param {Function} debug
+	* @returns {Object}
+	* @private
+	*/
 	function createDecompressionStream(encoding, debug) {
 		switch (encoding) {
 			case "deflate":
@@ -19282,6 +19315,13 @@ var require_read = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			});
 		}
 	}
+	/**
+	* Dump the contents of a request.
+	*
+	* @param {Object} req
+	* @param {Function} callback
+	* @private
+	*/
 	function dump(req, callback) {
 		if (onFinished.isFinished(req)) callback(null);
 		else {
@@ -19303,9 +19343,13 @@ var require_json = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* Module dependencies.
 	* @private
 	*/
+	const debug = require_src()("body-parser:json");
+	const read = require_read();
+	const { normalizeOptions } = require_utils$4();
 	/**
 	* Module exports.
 	*/
+	module.exports = json;
 	/**
 	* RegExp to match the first non-space in a string.
 	*
@@ -19317,6 +19361,9 @@ var require_json = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	*            %x0A /              ; Line feed or New line
 	*            %x0D )              ; Carriage return
 	*/
+	const FIRST_CHAR_REGEXP = /^[\x20\x09\x0a\x0d]*([^\x20\x09\x0a\x0d])/;
+	const JSON_SYNTAX_CHAR = "#";
+	const JSON_SYNTAX_REGEXP = /#+/g;
 	/**
 	* Create a middleware to parse JSON bodies.
 	*
@@ -19324,43 +19371,6 @@ var require_json = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @returns {Function}
 	* @public
 	*/
-	/**
-	* Create a JSON parse function
-	*
-	* @param {object} [options]
-	* @return {function}
-	* @private
-	*/
-	/**
-	* Create strict violation syntax error matching native error.
-	*
-	* @param {string} str
-	* @param {string} char
-	* @returns {Error}
-	* @private
-	*/ /* istanbul ignore next */
-	/**
-	* Get the first non-whitespace character in a string.
-	*
-	* @param {string} str
-	* @returns {string|undefined}
-	* @private
-	*/
-	/**
-	* Normalize a SyntaxError for JSON.parse.
-	*
-	* @param {SyntaxError} error
-	* @param {Object} obj
-	* @returns {SyntaxError}
-	* @private
-	*/
-	const debug = require_src()("body-parser:json");
-	const read = require_read();
-	const { normalizeOptions } = require_utils$4();
-	module.exports = json;
-	const FIRST_CHAR_REGEXP = /^[\x20\x09\x0a\x0d]*([^\x20\x09\x0a\x0d])/;
-	const JSON_SYNTAX_CHAR = "#";
-	const JSON_SYNTAX_REGEXP = /#+/g;
 	function json(options) {
 		const normalizedOptions = normalizeOptions(options, "application/json");
 		const parse = createJsonParser(options);
@@ -19372,6 +19382,13 @@ var require_json = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			read(req, res, next, parse, debug, readOptions);
 		};
 	}
+	/**
+	* Create a JSON parse function
+	*
+	* @param {object} [options]
+	* @return {function}
+	* @private
+	*/
 	function createJsonParser(options) {
 		const reviver = options?.reviver;
 		if (options?.strict !== false) return function parse(body) {
@@ -19404,13 +19421,21 @@ var require_json = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			}
 		};
 	}
+	/**
+	* Create strict violation syntax error matching native error.
+	*
+	* @param {string} str
+	* @param {string} char
+	* @returns {Error}
+	* @private
+	*/
 	function createStrictSyntaxError(str, char) {
 		const index = str.indexOf(char);
 		let partial = "";
 		if (index !== -1) partial = str.substring(0, index) + JSON_SYNTAX_CHAR.repeat(str.length - index);
 		try {
 			JSON.parse(partial);
-			throw new SyntaxError("strict violation");
+			/* istanbul ignore next */ throw new SyntaxError("strict violation");
 		} catch (e) {
 			return normalizeJsonSyntaxError(e, {
 				message: e.message.replace(JSON_SYNTAX_REGEXP, function(placeholder) {
@@ -19420,10 +19445,25 @@ var require_json = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			});
 		}
 	}
+	/**
+	* Get the first non-whitespace character in a string.
+	*
+	* @param {string} str
+	* @returns {string|undefined}
+	* @private
+	*/
 	function firstchar(str) {
 		const match = FIRST_CHAR_REGEXP.exec(str);
 		return match ? match[1] : void 0;
 	}
+	/**
+	* Normalize a SyntaxError for JSON.parse.
+	*
+	* @param {SyntaxError} error
+	* @param {Object} obj
+	* @returns {SyntaxError}
+	* @private
+	*/
 	function normalizeJsonSyntaxError(error, obj) {
 		const keys = Object.getOwnPropertyNames(error);
 		for (let i = 0; i < keys.length; i++) {
@@ -19446,9 +19486,13 @@ var require_raw = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	/**
 	* Module dependencies.
 	*/
+	const debug = require_src()("body-parser:raw");
+	const read = require_read();
+	const { normalizeOptions, passthrough } = require_utils$4();
 	/**
 	* Module exports.
 	*/
+	module.exports = raw;
 	/**
 	* Create a middleware to parse raw bodies.
 	*
@@ -19456,10 +19500,6 @@ var require_raw = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @returns {Function}
 	* @public
 	*/
-	const debug = require_src()("body-parser:raw");
-	const read = require_read();
-	const { normalizeOptions, passthrough } = require_utils$4();
-	module.exports = raw;
 	function raw(options) {
 		const readOptions = {
 			...normalizeOptions(options, "application/octet-stream"),
@@ -19481,9 +19521,13 @@ var require_text = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	/**
 	* Module dependencies.
 	*/
+	const debug = require_src()("body-parser:text");
+	const read = require_read();
+	const { normalizeOptions, passthrough } = require_utils$4();
 	/**
 	* Module exports.
 	*/
+	module.exports = text;
 	/**
 	* Create a middleware to parse text bodies.
 	*
@@ -19491,10 +19535,6 @@ var require_text = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @returns {Function}
 	* @public
 	*/
-	const debug = require_src()("body-parser:text");
-	const read = require_read();
-	const { normalizeOptions, passthrough } = require_utils$4();
-	module.exports = text;
 	function text(options) {
 		const normalizedOptions = normalizeOptions(options, "text/plain");
 		return function textParser(req, res, next) {
@@ -19567,12 +19607,12 @@ var require_object_inspect = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 	var inspectSymbol = isSymbol(inspectCustom) ? inspectCustom : null;
 	var quotes = {
 		__proto__: null,
-		double: "\"",
+		"double": "\"",
 		single: "'"
 	};
 	var quoteREs = {
 		__proto__: null,
-		double: /(["\\])/g,
+		"double": /(["\\])/g,
 		single: /(['\\])/g
 	};
 	module.exports = function inspect_(obj, options, depth, seen) {
@@ -19898,26 +19938,13 @@ var require_object_inspect = /* @__PURE__ */ __commonJSMin(((exports, module) =>
 //#endregion
 //#region node_modules/side-channel-list/index.js
 var require_side_channel_list = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	/** @type {import('./list.d.ts').listGetNode} */
-	/** @type {typeof list | NonNullable<(typeof list)['next']>} */
-	/** @type {(typeof list)['next']} */
-	/** @type {NonNullable<typeof list.next>} */
-	/** @type {import('./list.d.ts').listGet} */
-	/** @type {import('./list.d.ts').listSet} */
-	/** @type {import('./list.d.ts').ListNode<typeof value, typeof key>} */
-	/** @type {import('./list.d.ts').listHas} */
-	/** @type {import('./list.d.ts').listDelete} */
-	/** @type {import('.')} */
-	/** @typedef {ReturnType<typeof getSideChannelList>} Channel */
-	/** @typedef {Parameters<Channel['get']>[0]} K */
-	/** @typedef {Parameters<Channel['set']>[1]} V */
-	/** @type {import('./list.d.ts').RootNode<V, K> | undefined} */
-	/** @type {Channel} */
-	/** @type {NonNullable<typeof $o>} */
 	var inspect = require_object_inspect();
 	var $TypeError = require_type();
+	/** @type {import('./list.d.ts').listGetNode} */
 	var listGetNode = function(list, key, isDelete) {
+		/** @type {typeof list | NonNullable<(typeof list)['next']>} */
 		var prev = list;
+		/** @type {(typeof list)['next']} */
 		var curr;
 		for (; (curr = prev.next) != null; prev = curr) if (curr.key === key) {
 			prev.next = curr.next;
@@ -19928,11 +19955,13 @@ var require_side_channel_list = /* @__PURE__ */ __commonJSMin(((exports, module)
 			return curr;
 		}
 	};
+	/** @type {import('./list.d.ts').listGet} */
 	var listGet = function(objects, key) {
 		if (!objects) return;
 		var node = listGetNode(objects, key);
 		return node && node.value;
 	};
+	/** @type {import('./list.d.ts').listSet} */
 	var listSet = function(objects, key, value) {
 		var node = listGetNode(objects, key);
 		if (node) node.value = value;
@@ -19942,20 +19971,27 @@ var require_side_channel_list = /* @__PURE__ */ __commonJSMin(((exports, module)
 			value
 		};
 	};
+	/** @type {import('./list.d.ts').listHas} */
 	var listHas = function(objects, key) {
 		if (!objects) return false;
 		return !!listGetNode(objects, key);
 	};
+	/** @type {import('./list.d.ts').listDelete} */
 	var listDelete = function(objects, key) {
 		if (objects) return listGetNode(objects, key, true);
 	};
+	/** @type {import('.')} */
 	module.exports = function getSideChannelList() {
-		var $o;
+		/** @typedef {ReturnType<typeof getSideChannelList>} Channel */
+		/** @typedef {Parameters<Channel['get']>[0]} K */
+		/** @typedef {Parameters<Channel['set']>[1]} V */
+		/** @type {import('./list.d.ts').RootNode<V, K> | undefined} */ var $o;
+		/** @type {Channel} */
 		var channel = {
 			assert: function(key) {
 				if (!channel.has(key)) throw new $TypeError("Side channel does not contain " + inspect(key));
 			},
-			delete: function(key) {
+			"delete": function(key) {
 				var deletedNode = listDelete($o, key);
 				if (deletedNode && $o && !$o.next) $o = void 0;
 				return !!deletedNode;
@@ -20063,8 +20099,8 @@ var require_isNaN = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 //#endregion
 //#region node_modules/math-intrinsics/sign.js
 var require_sign$1 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	/** @type {import('./sign')} */
 	var $isNaN = require_isNaN();
+	/** @type {import('./sign')} */
 	module.exports = function sign(number) {
 		if ($isNaN(number) || number === 0) return number;
 		return number < 0 ? -1 : 1;
@@ -20104,11 +20140,10 @@ var require_es_define_property = /* @__PURE__ */ __commonJSMin(((exports, module
 //#region node_modules/has-symbols/shams.js
 var require_shams = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	/** @type {import('./shams')} */
-	/** @type {{ [k in symbol]?: unknown }} */
-	/** @type {PropertyDescriptor} */
 	module.exports = function hasSymbols() {
 		if (typeof Symbol !== "function" || typeof Object.getOwnPropertySymbols !== "function") return false;
 		if (typeof Symbol.iterator === "symbol") return true;
+		/** @type {{ [k in symbol]?: unknown }} */
 		var obj = {};
 		var sym = Symbol("test");
 		var symObj = Object(sym);
@@ -20133,9 +20168,9 @@ var require_shams = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 //#endregion
 //#region node_modules/has-symbols/index.js
 var require_has_symbols = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	/** @type {import('.')} */
 	var origSymbol = typeof Symbol !== "undefined" && Symbol;
 	var hasSymbolSham = require_shams();
+	/** @type {import('.')} */
 	module.exports = function hasNativeSymbols() {
 		if (typeof origSymbol !== "function") return false;
 		if (typeof Symbol !== "function") return false;
@@ -20153,6 +20188,7 @@ var require_Reflect_getPrototypeOf = /* @__PURE__ */ __commonJSMin(((exports, mo
 //#endregion
 //#region node_modules/get-proto/Object.getPrototypeOf.js
 var require_Object_getPrototypeOf = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	/** @type {import('./Object.getPrototypeOf')} */
 	module.exports = require_es_object_atoms().getPrototypeOf || null;
 }));
 //#endregion
@@ -20234,20 +20270,20 @@ var require_reflectApply = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 //#endregion
 //#region node_modules/call-bind-apply-helpers/actualApply.js
 var require_actualApply = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	/** @type {import('./actualApply')} */
 	var bind = require_function_bind();
 	var $apply = require_functionApply();
 	var $call = require_functionCall();
+	/** @type {import('./actualApply')} */
 	module.exports = require_reflectApply() || bind.call($call, $apply);
 }));
 //#endregion
 //#region node_modules/call-bind-apply-helpers/index.js
 var require_call_bind_apply_helpers = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	/** @type {(args: [Function, thisArg?: unknown, ...args: unknown[]]) => Function} TODO FIXME, find a way to use import('.') */
 	var bind = require_function_bind();
 	var $TypeError = require_type();
 	var $call = require_functionCall();
 	var $actualApply = require_actualApply();
+	/** @type {(args: [Function, thisArg?: unknown, ...args: unknown[]]) => Function} TODO FIXME, find a way to use import('.') */
 	module.exports = function callBindBasic(args) {
 		if (args.length < 1 || typeof args[0] !== "function") throw new $TypeError("a function is required");
 		return $actualApply(bind, $call, args);
@@ -20256,9 +20292,6 @@ var require_call_bind_apply_helpers = /* @__PURE__ */ __commonJSMin(((exports, m
 //#endregion
 //#region node_modules/dunder-proto/get.js
 var require_get = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	/** @type {{ __proto__?: typeof Array.prototype }} */
-	/** @type {keyof typeof Object.prototype} */
-	/** @type {import('./get')} */ /** @type {import('./get')} */
 	var callBind = require_call_bind_apply_helpers();
 	var gOPD = require_gopd();
 	var hasProtoAccessor;
@@ -20270,6 +20303,7 @@ var require_get = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var desc = !!hasProtoAccessor && gOPD && gOPD(Object.prototype, "__proto__");
 	var $Object = Object;
 	var $getPrototypeOf = $Object.getPrototypeOf;
+	/** @type {import('./get')} */
 	module.exports = desc && typeof desc.get === "function" ? callBind([desc.get]) : typeof $getPrototypeOf === "function" ? function getDunder(value) {
 		return $getPrototypeOf(value == null ? value : $Object(value));
 	} : false;
@@ -20277,10 +20311,10 @@ var require_get = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 //#endregion
 //#region node_modules/get-proto/index.js
 var require_get_proto = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	/** @type {import('.')} */
 	var reflectGetProto = require_Reflect_getPrototypeOf();
 	var originalGetProto = require_Object_getPrototypeOf();
 	var getDunderProto = require_get();
+	/** @type {import('.')} */
 	module.exports = reflectGetProto ? function getProto(O) {
 		return reflectGetProto(O);
 	} : originalGetProto ? function getProto(O) {
@@ -20293,15 +20327,14 @@ var require_get_proto = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 //#endregion
 //#region node_modules/hasown/index.js
 var require_hasown = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	/** @type {import('.')} */
 	var call = Function.prototype.call;
 	var $hasOwn = Object.prototype.hasOwnProperty;
+	/** @type {import('.')} */
 	module.exports = require_function_bind().call(call, $hasOwn);
 }));
 //#endregion
 //#region node_modules/get-intrinsic/index.js
 var require_get_intrinsic = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	/** Used to match backslashes in property paths. */
 	var undefined;
 	var $Object = require_es_object_atoms();
 	var $Error = require_es_errors();
@@ -20329,7 +20362,7 @@ var require_get_intrinsic = /* @__PURE__ */ __commonJSMin(((exports, module) => 
 	var throwTypeError = function() {
 		throw new $TypeError();
 	};
-	var ThrowTypeError = $gOPD ? (function() {
+	var ThrowTypeError = $gOPD ? function() {
 		try {
 			arguments.callee;
 			return throwTypeError;
@@ -20340,7 +20373,7 @@ var require_get_intrinsic = /* @__PURE__ */ __commonJSMin(((exports, module) => 
 				return throwTypeError;
 			}
 		}
-	})() : throwTypeError;
+	}() : throwTypeError;
 	var hasSymbols = require_has_symbols()();
 	var getProto = require_get_proto();
 	var $ObjectGPO = require_Object_getPrototypeOf();
@@ -20628,11 +20661,11 @@ var require_get_intrinsic = /* @__PURE__ */ __commonJSMin(((exports, module) => 
 //#endregion
 //#region node_modules/call-bound/index.js
 var require_call_bound = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	/** @type {(thisArg: string, searchString: string, position?: number) => number} */
-	/** @type {import('.')} */ /** @type {(this: unknown, ...args: unknown[]) => unknown} */ /** @type {const} */
 	var GetIntrinsic = require_get_intrinsic();
 	var callBindBasic = require_call_bind_apply_helpers();
+	/** @type {(thisArg: string, searchString: string, position?: number) => number} */
 	var $indexOf = callBindBasic([GetIntrinsic("%String.prototype.indexOf%")]);
+	/** @type {import('.')} */
 	module.exports = function callBoundIntrinsic(name, allowMissing) {
 		var intrinsic = GetIntrinsic(name, !!allowMissing);
 		if (typeof intrinsic === "function" && $indexOf(name, ".prototype.") > -1) return callBindBasic([intrinsic]);
@@ -20642,33 +20675,33 @@ var require_call_bound = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 //#endregion
 //#region node_modules/side-channel-map/index.js
 var require_side_channel_map = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	/** @type {<K, V>(thisArg: Map<K, V>, key: K) => V} */
-	/** @type {<K, V>(thisArg: Map<K, V>, key: K, value: V) => void} */
-	/** @type {<K, V>(thisArg: Map<K, V>, key: K) => boolean} */
-	/** @type {<K, V>(thisArg: Map<K, V>, key: K) => boolean} */
-	/** @type {<K, V>(thisArg: Map<K, V>) => number} */
-	/** @type {import('.')} */ /** @type {Exclude<import('.'), false>} */
-	/** @typedef {ReturnType<typeof getSideChannelMap>} Channel */
-	/** @typedef {Parameters<Channel['get']>[0]} K */
-	/** @typedef {Parameters<Channel['set']>[1]} V */
-	/** @type {Map<K, V> | undefined} */
-	/** @type {Channel} */ var GetIntrinsic = require_get_intrinsic();
+	var GetIntrinsic = require_get_intrinsic();
 	var callBound = require_call_bound();
 	var inspect = require_object_inspect();
 	var $TypeError = require_type();
 	var $Map = GetIntrinsic("%Map%", true);
+	/** @type {<K, V>(thisArg: Map<K, V>, key: K) => V} */
 	var $mapGet = callBound("Map.prototype.get", true);
+	/** @type {<K, V>(thisArg: Map<K, V>, key: K, value: V) => void} */
 	var $mapSet = callBound("Map.prototype.set", true);
+	/** @type {<K, V>(thisArg: Map<K, V>, key: K) => boolean} */
 	var $mapHas = callBound("Map.prototype.has", true);
+	/** @type {<K, V>(thisArg: Map<K, V>, key: K) => boolean} */
 	var $mapDelete = callBound("Map.prototype.delete", true);
+	/** @type {<K, V>(thisArg: Map<K, V>) => number} */
 	var $mapSize = callBound("Map.prototype.size", true);
+	/** @type {import('.')} */
 	module.exports = !!$Map && function getSideChannelMap() {
-		var $m;
+		/** @typedef {ReturnType<typeof getSideChannelMap>} Channel */
+		/** @typedef {Parameters<Channel['get']>[0]} K */
+		/** @typedef {Parameters<Channel['set']>[1]} V */
+		/** @type {Map<K, V> | undefined} */ var $m;
+		/** @type {Channel} */
 		var channel = {
 			assert: function(key) {
 				if (!channel.has(key)) throw new $TypeError("Side channel does not contain " + inspect(key));
 			},
-			delete: function(key) {
+			"delete": function(key) {
 				if ($m) {
 					var result = $mapDelete($m, key);
 					if ($mapSize($m) === 0) $m = void 0;
@@ -20694,36 +20727,33 @@ var require_side_channel_map = /* @__PURE__ */ __commonJSMin(((exports, module) 
 //#endregion
 //#region node_modules/side-channel-weakmap/index.js
 var require_side_channel_weakmap = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	/** @type {<K extends object, V>(thisArg: WeakMap<K, V>, key: K) => V} */
-	/** @type {<K extends object, V>(thisArg: WeakMap<K, V>, key: K, value: V) => void} */
-	/** @type {<K extends object, V>(thisArg: WeakMap<K, V>, key: K) => boolean} */
-	/** @type {<K extends object, V>(thisArg: WeakMap<K, V>, key: K) => boolean} */
-	/** @type {import('.')} */ /** @type {Exclude<import('.'), false>} */
-	/** @typedef {ReturnType<typeof getSideChannelWeakMap>} Channel */
-	/** @typedef {Parameters<Channel['get']>[0]} K */
-	/** @typedef {Parameters<Channel['set']>[1]} V */
-	/** @type {WeakMap<K & object, V> | undefined} */
-	/** @type {Channel | undefined} */
-	/** @type {Channel} */
-	/** @type {NonNullable<typeof $m>} */
 	var GetIntrinsic = require_get_intrinsic();
 	var callBound = require_call_bound();
 	var inspect = require_object_inspect();
 	var getSideChannelMap = require_side_channel_map();
 	var $TypeError = require_type();
 	var $WeakMap = GetIntrinsic("%WeakMap%", true);
+	/** @type {<K extends object, V>(thisArg: WeakMap<K, V>, key: K) => V} */
 	var $weakMapGet = callBound("WeakMap.prototype.get", true);
+	/** @type {<K extends object, V>(thisArg: WeakMap<K, V>, key: K, value: V) => void} */
 	var $weakMapSet = callBound("WeakMap.prototype.set", true);
+	/** @type {<K extends object, V>(thisArg: WeakMap<K, V>, key: K) => boolean} */
 	var $weakMapHas = callBound("WeakMap.prototype.has", true);
+	/** @type {<K extends object, V>(thisArg: WeakMap<K, V>, key: K) => boolean} */
 	var $weakMapDelete = callBound("WeakMap.prototype.delete", true);
+	/** @type {import('.')} */
 	module.exports = $WeakMap ? function getSideChannelWeakMap() {
-		var $wm;
-		var $m;
+		/** @typedef {ReturnType<typeof getSideChannelWeakMap>} Channel */
+		/** @typedef {Parameters<Channel['get']>[0]} K */
+		/** @typedef {Parameters<Channel['set']>[1]} V */
+		/** @type {WeakMap<K & object, V> | undefined} */ var $wm;
+		/** @type {Channel | undefined} */ var $m;
+		/** @type {Channel} */
 		var channel = {
 			assert: function(key) {
 				if (!channel.has(key)) throw new $TypeError("Side channel does not contain " + inspect(key));
 			},
-			delete: function(key) {
+			"delete": function(key) {
 				if ($WeakMap && key && (typeof key === "object" || typeof key === "function")) {
 					if ($wm) return $weakMapDelete($wm, key);
 				} else if (getSideChannelMap) {
@@ -20749,7 +20779,7 @@ var require_side_channel_weakmap = /* @__PURE__ */ __commonJSMin(((exports, modu
 					$weakMapSet($wm, key, value);
 				} else if (getSideChannelMap) {
 					if (!$m) $m = getSideChannelMap();
-					$m.set(key, value);
+					/** @type {NonNullable<typeof $m>} */ $m.set(key, value);
 				}
 			}
 		};
@@ -20759,22 +20789,21 @@ var require_side_channel_weakmap = /* @__PURE__ */ __commonJSMin(((exports, modu
 //#endregion
 //#region node_modules/side-channel/index.js
 var require_side_channel = /* @__PURE__ */ __commonJSMin(((exports, module) => {
-	/** @type {import('.')} */
-	/** @typedef {ReturnType<typeof getSideChannel>} Channel */
-	/** @type {Channel | undefined} */
-	/** @type {Channel} */
 	var $TypeError = require_type();
 	var inspect = require_object_inspect();
 	var getSideChannelList = require_side_channel_list();
 	var getSideChannelMap = require_side_channel_map();
 	var makeChannel = require_side_channel_weakmap() || getSideChannelMap || getSideChannelList;
+	/** @type {import('.')} */
 	module.exports = function getSideChannel() {
-		var $channelData;
+		/** @typedef {ReturnType<typeof getSideChannel>} Channel */
+		/** @type {Channel | undefined} */ var $channelData;
+		/** @type {Channel} */
 		var channel = {
 			assert: function(key) {
 				if (!channel.has(key)) throw new $TypeError("Side channel does not contain " + (key && Object(key) === key ? "the given object key" : inspect(key)));
 			},
-			delete: function(key) {
+			"delete": function(key) {
 				return !!$channelData && $channelData["delete"](key);
 			},
 			get: function(key) {
@@ -20801,7 +20830,7 @@ var require_formats = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		RFC3986: "RFC3986"
 	};
 	module.exports = {
-		default: Format.RFC3986,
+		"default": Format.RFC3986,
 		formatters: {
 			RFC1738: function(value) {
 				return replace.call(value, percentTwenties, "+");
@@ -20847,11 +20876,11 @@ var require_utils$3 = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var getConflictIndex = function getConflictIndex(obj) {
 		return conflictChannel.get(obj);
 	};
-	var hexTable = (function() {
+	var hexTable = function() {
 		var array = [];
 		for (var i = 0; i < 256; ++i) array[array.length] = "%" + ((i < 16 ? "0" : "") + i.toString(16)).toUpperCase();
 		return array;
-	})();
+	}();
 	var compactQueue = function compactQueue(queue) {
 		while (queue.length > 1) {
 			var item = queue.pop();
@@ -21657,9 +21686,15 @@ var require_urlencoded = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* Module dependencies.
 	* @private
 	*/
+	const createError = require_http_errors();
+	const debug = require_src()("body-parser:urlencoded");
+	const read = require_read();
+	const qs = require_lib$3();
+	const { normalizeOptions } = require_utils$4();
 	/**
 	* Module exports.
 	*/
+	module.exports = urlencoded;
 	/**
 	* Create a middleware to parse urlencoded bodies.
 	*
@@ -21667,26 +21702,6 @@ var require_urlencoded = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @returns {Function}
 	* @public
 	*/
-	/**
-	* Get the extended query parser.
-	*
-	* @param {Object} options
-	* @returns {Function}
-	* @private
-	*/
-	/**
-	* Count the number of parameters, stopping once limit reached
-	*
-	* @param {string} body
-	* @param {number} limit
-	* @returns {number|undefined} Returns undefined if limit exceeded
-	* @private
-	*/ const createError = require_http_errors();
-	const debug = require_src()("body-parser:urlencoded");
-	const read = require_read();
-	const qs = require_lib$3();
-	const { normalizeOptions } = require_utils$4();
-	module.exports = urlencoded;
 	function urlencoded(options) {
 		const normalizedOptions = normalizeOptions(options, "application/x-www-form-urlencoded");
 		if (normalizedOptions.defaultCharset !== "utf-8" && normalizedOptions.defaultCharset !== "iso-8859-1") throw new TypeError("option defaultCharset must be either utf-8 or iso-8859-1");
@@ -21699,6 +21714,13 @@ var require_urlencoded = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			read(req, res, next, parse, debug, readOptions);
 		};
 	}
+	/**
+	* Get the extended query parser.
+	*
+	* @param {Object} options
+	* @returns {Function}
+	* @private
+	*/
 	function createQueryParser(options) {
 		const extended = Boolean(options?.extended);
 		let parameterLimit = options?.parameterLimit !== void 0 ? options?.parameterLimit : 1e3;
@@ -21734,6 +21756,14 @@ var require_urlencoded = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			}
 		};
 	}
+	/**
+	* Count the number of parameters, stopping once limit reached
+	*
+	* @param {string} body
+	* @param {number} limit
+	* @returns {number|undefined} Returns undefined if limit exceeded
+	* @private
+	*/
 	function parameterCount(body, limit) {
 		let count = 0;
 		let index = -1;
@@ -21764,33 +21794,33 @@ var require_body_parser = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* Module exports.
 	* @type {Function & Parsers}
 	*/
+	exports = module.exports = bodyParser;
 	/**
 	* JSON parser.
 	* @public
 	*/
+	exports.json = require_json();
 	/**
 	* Raw parser.
 	* @public
 	*/
+	exports.raw = require_raw();
 	/**
 	* Text parser.
 	* @public
 	*/
+	exports.text = require_text();
 	/**
 	* URL-encoded parser.
 	* @public
 	*/
+	exports.urlencoded = require_urlencoded();
 	/**
 	* Create a middleware to parse json and urlencoded bodies.
 	*
 	* @deprecated
 	* @public
 	*/
-	exports = module.exports = bodyParser;
-	exports.json = require_json();
-	exports.raw = require_raw();
-	exports.text = require_text();
-	exports.urlencoded = require_urlencoded();
 	function bodyParser() {
 		throw new Error("The bodyParser() generic has been split into individual middleware to use instead.");
 	}
@@ -21822,19 +21852,23 @@ var require_encodeurl = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* Module exports.
 	* @public
 	*/
+	module.exports = encodeUrl;
 	/**
 	* RegExp to match non-URL code points, *after* encoding (i.e. not including "%")
 	* and including invalid escape sequences.
 	* @private
 	*/
+	var ENCODE_CHARS_REGEXP = /(?:[^\x21\x23-\x3B\x3D\x3F-\x5F\x61-\x7A\x7C\x7E]|%(?:[^0-9A-Fa-f]|[0-9A-Fa-f][^0-9A-Fa-f]|$))+/g;
 	/**
 	* RegExp to match unmatched surrogate pair.
 	* @private
 	*/
+	var UNMATCHED_SURROGATE_PAIR_REGEXP = /(^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]|[\uD800-\uDBFF]([^\uDC00-\uDFFF]|$)/g;
 	/**
 	* String to replace unmatched surrogate pair with.
 	* @private
 	*/
+	var UNMATCHED_SURROGATE_PAIR_REPLACE = "$1�$2";
 	/**
 	* Encode a URL to a percent-encoded form, excluding already-encoded sequences.
 	*
@@ -21852,10 +21886,6 @@ var require_encodeurl = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @return {string}
 	* @public
 	*/
-	module.exports = encodeUrl;
-	var ENCODE_CHARS_REGEXP = /(?:[^\x21\x23-\x3B\x3D\x3F-\x5F\x61-\x7A\x7C\x7E]|%(?:[^0-9A-Fa-f]|[0-9A-Fa-f][^0-9A-Fa-f]|$))+/g;
-	var UNMATCHED_SURROGATE_PAIR_REGEXP = /(^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]|[\uD800-\uDBFF]([^\uDC00-\uDFFF]|$)/g;
-	var UNMATCHED_SURROGATE_PAIR_REPLACE = "$1�$2";
 	function encodeUrl(url) {
 		return String(url).replace(UNMATCHED_SURROGATE_PAIR_REGEXP, UNMATCHED_SURROGATE_PAIR_REPLACE).replace(ENCODE_CHARS_REGEXP, encodeURI);
 	}
@@ -21874,18 +21904,19 @@ var require_escape_html = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* Module variables.
 	* @private
 	*/
+	var matchHtmlRegExp = /["'&<>]/;
 	/**
 	* Module exports.
 	* @public
 	*/
+	module.exports = escapeHtml;
 	/**
 	* Escape special characters in the given string of html.
 	*
 	* @param  {string} string The string to escape for inserting into HTML
 	* @return {string}
 	* @public
-	*/ var matchHtmlRegExp = /["'&<>]/;
-	module.exports = escapeHtml;
+	*/
 	function escapeHtml(string) {
 		var str = "" + string;
 		var match = matchHtmlRegExp.exec(str);
@@ -21933,10 +21964,15 @@ var require_parseurl = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* Module dependencies.
 	* @private
 	*/
+	var url = __require("url");
+	var parse = url.parse;
+	var Url = url.Url;
 	/**
 	* Module exports.
 	* @public
 	*/
+	module.exports = parseurl;
+	module.exports.original = originalurl;
 	/**
 	* Parse the `req` url with memoization.
 	*
@@ -21944,33 +21980,6 @@ var require_parseurl = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @return {Object}
 	* @public
 	*/
-	/**
-	* Parse the `req` original url with fallback and memoization.
-	*
-	* @param {ServerRequest} req
-	* @return {Object}
-	* @public
-	*/
-	/**
-	* Parse the `str` url with fast-path short-cut.
-	*
-	* @param {string} str
-	* @return {Object}
-	* @private
-	*/
-	/**
-	* Determine if parsed is still fresh for url.
-	*
-	* @param {string} url
-	* @param {object} parsedUrl
-	* @return {boolean}
-	* @private
-	*/
-	var url = __require("url");
-	var parse = url.parse;
-	var Url = url.Url;
-	module.exports = parseurl;
-	module.exports.original = originalurl;
 	function parseurl(req) {
 		var url = req.url;
 		if (url === void 0) return;
@@ -21980,6 +21989,13 @@ var require_parseurl = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		parsed._raw = url;
 		return req._parsedUrl = parsed;
 	}
+	/**
+	* Parse the `req` original url with fallback and memoization.
+	*
+	* @param {ServerRequest} req
+	* @return {Object}
+	* @public
+	*/
 	function originalurl(req) {
 		var url = req.originalUrl;
 		if (typeof url !== "string") return parseurl(req);
@@ -21989,6 +22005,13 @@ var require_parseurl = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		parsed._raw = url;
 		return req._parsedOriginalUrl = parsed;
 	}
+	/**
+	* Parse the `str` url with fast-path short-cut.
+	*
+	* @param {string} str
+	* @return {Object}
+	* @private
+	*/
 	function fastparse(str) {
 		if (typeof str !== "string" || str.charCodeAt(0) !== 47) return parse(str);
 		var pathname = str;
@@ -22021,6 +22044,14 @@ var require_parseurl = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		}
 		return url;
 	}
+	/**
+	* Determine if parsed is still fresh for url.
+	*
+	* @param {string} url
+	* @param {object} parsedUrl
+	* @return {boolean}
+	* @private
+	*/
 	function fresh(url, parsedUrl) {
 		return typeof parsedUrl === "object" && parsedUrl !== null && (Url === void 0 || parsedUrl instanceof Url) && parsedUrl._raw === url;
 	}
@@ -22037,20 +22068,31 @@ var require_finalhandler = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* Module dependencies.
 	* @private
 	*/
+	var debug = require_src()("finalhandler");
+	var encodeUrl = require_encodeurl();
+	var escapeHtml = require_escape_html();
+	var onFinished = require_on_finished();
+	var parseUrl = require_parseurl();
+	var statuses = require_statuses();
 	/**
 	* Module variables.
 	* @private
 	*/
+	var isFinished = onFinished.isFinished;
 	/**
 	* Create a minimal HTML document.
 	*
 	* @param {string} message
 	* @private
 	*/
+	function createHtmlDocument(message) {
+		return "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>" + escapeHtml(message).replaceAll("\n", "<br>").replaceAll("  ", " &nbsp;") + "</pre>\n</body>\n</html>\n";
+	}
 	/**
 	* Module exports.
 	* @public
 	*/
+	module.exports = finalhandler;
 	/**
 	* Create a function to handle the final response.
 	*
@@ -22060,67 +22102,6 @@ var require_finalhandler = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @return {Function}
 	* @public
 	*/
-	/**
-	* Get headers from Error object.
-	*
-	* @param {Error} err
-	* @return {object}
-	* @private
-	*/
-	/**
-	* Get message from Error object, fallback to status message.
-	*
-	* @param {Error} err
-	* @param {number} status
-	* @param {string} env
-	* @return {string}
-	* @private
-	*/
-	/**
-	* Get status code from Error object.
-	*
-	* @param {Error} err
-	* @return {number}
-	* @private
-	*/
-	/**
-	* Get resource name for the request.
-	*
-	* This is typically just the original pathname of the request
-	* but will fallback to "resource" is that cannot be determined.
-	*
-	* @param {IncomingMessage} req
-	* @return {string}
-	* @private
-	*/
-	/**
-	* Get status code from response.
-	*
-	* @param {OutgoingMessage} res
-	* @return {number}
-	* @private
-	*/
-	/**
-	* Send response.
-	*
-	* @param {IncomingMessage} req
-	* @param {OutgoingMessage} res
-	* @param {number} status
-	* @param {object} headers
-	* @param {string} message
-	* @private
-	*/
-	var debug = require_src()("finalhandler");
-	var encodeUrl = require_encodeurl();
-	var escapeHtml = require_escape_html();
-	var onFinished = require_on_finished();
-	var parseUrl = require_parseurl();
-	var statuses = require_statuses();
-	var isFinished = onFinished.isFinished;
-	function createHtmlDocument(message) {
-		return "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Error</title>\n</head>\n<body>\n<pre>" + escapeHtml(message).replaceAll("\n", "<br>").replaceAll("  ", " &nbsp;") + "</pre>\n</body>\n</html>\n";
-	}
-	module.exports = finalhandler;
 	function finalhandler(req, res, options) {
 		var opts = options || {};
 		var env = opts.env || process.env.NODE_ENV || "development";
@@ -22152,10 +22133,26 @@ var require_finalhandler = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			send(req, res, status, headers, msg);
 		};
 	}
+	/**
+	* Get headers from Error object.
+	*
+	* @param {Error} err
+	* @return {object}
+	* @private
+	*/
 	function getErrorHeaders(err) {
 		if (!err.headers || typeof err.headers !== "object") return;
 		return { ...err.headers };
 	}
+	/**
+	* Get message from Error object, fallback to status message.
+	*
+	* @param {Error} err
+	* @param {number} status
+	* @param {string} env
+	* @return {string}
+	* @private
+	*/
 	function getErrorMessage(err, status, env) {
 		var msg;
 		if (env !== "production") {
@@ -22164,10 +22161,27 @@ var require_finalhandler = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		}
 		return msg || statuses.message[status];
 	}
+	/**
+	* Get status code from Error object.
+	*
+	* @param {Error} err
+	* @return {number}
+	* @private
+	*/
 	function getErrorStatusCode(err) {
 		if (typeof err.status === "number" && err.status >= 400 && err.status < 600) return err.status;
 		if (typeof err.statusCode === "number" && err.statusCode >= 400 && err.statusCode < 600) return err.statusCode;
 	}
+	/**
+	* Get resource name for the request.
+	*
+	* This is typically just the original pathname of the request
+	* but will fallback to "resource" is that cannot be determined.
+	*
+	* @param {IncomingMessage} req
+	* @return {string}
+	* @private
+	*/
 	function getResourceName(req) {
 		try {
 			return parseUrl.original(req).pathname;
@@ -22175,11 +22189,28 @@ var require_finalhandler = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			return "resource";
 		}
 	}
+	/**
+	* Get status code from response.
+	*
+	* @param {OutgoingMessage} res
+	* @return {number}
+	* @private
+	*/
 	function getResponseStatusCode(res) {
 		var status = res.statusCode;
 		if (typeof status !== "number" || status < 400 || status > 599) status = 500;
 		return status;
 	}
+	/**
+	* Send response.
+	*
+	* @param {IncomingMessage} req
+	* @param {OutgoingMessage} res
+	* @param {number} status
+	* @param {object} headers
+	* @param {string} message
+	* @private
+	*/
 	function send(req, res, status, headers, message) {
 		function write() {
 			var body = createHtmlDocument(message);
@@ -22358,14 +22389,18 @@ var require_etag = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* Module exports.
 	* @public
 	*/
+	module.exports = etag;
 	/**
 	* Module dependencies.
 	* @private
 	*/
+	var crypto = __require("crypto");
+	var Stats = __require("fs").Stats;
 	/**
 	* Module variables.
 	* @private
 	*/
+	var toString = Object.prototype.toString;
 	/**
 	* Generate an entity tag.
 	*
@@ -22373,6 +22408,11 @@ var require_etag = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @return {string}
 	* @private
 	*/
+	function entitytag(entity) {
+		if (entity.length === 0) return "\"0-2jmj7l5rSw0yVb/vlWAYkK/YBwk\"";
+		var hash = crypto.createHash("sha1").update(entity, "utf8").digest("base64").substring(0, 27);
+		return "\"" + (typeof entity === "string" ? Buffer.byteLength(entity, "utf8") : entity.length).toString(16) + "-" + hash + "\"";
+	}
 	/**
 	* Create a simple ETag.
 	*
@@ -22382,29 +22422,6 @@ var require_etag = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @return {String}
 	* @public
 	*/
-	/**
-	* Determine if object is a Stats object.
-	*
-	* @param {object} obj
-	* @return {boolean}
-	* @api private
-	*/
-	/**
-	* Generate a tag for a stat.
-	*
-	* @param {object} stat
-	* @return {string}
-	* @private
-	*/
-	module.exports = etag;
-	var crypto = __require("crypto");
-	var Stats = __require("fs").Stats;
-	var toString = Object.prototype.toString;
-	function entitytag(entity) {
-		if (entity.length === 0) return "\"0-2jmj7l5rSw0yVb/vlWAYkK/YBwk\"";
-		var hash = crypto.createHash("sha1").update(entity, "utf8").digest("base64").substring(0, 27);
-		return "\"" + (typeof entity === "string" ? Buffer.byteLength(entity, "utf8") : entity.length).toString(16) + "-" + hash + "\"";
-	}
 	function etag(entity, options) {
 		if (entity == null) throw new TypeError("argument entity is required");
 		var isStats = isstats(entity);
@@ -22413,10 +22430,24 @@ var require_etag = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		var tag = isStats ? stattag(entity) : entitytag(entity);
 		return weak ? "W/" + tag : tag;
 	}
+	/**
+	* Determine if object is a Stats object.
+	*
+	* @param {object} obj
+	* @return {boolean}
+	* @api private
+	*/
 	function isstats(obj) {
 		if (typeof Stats === "function" && obj instanceof Stats) return true;
 		return obj && typeof obj === "object" && "ctime" in obj && toString.call(obj.ctime) === "[object Date]" && "mtime" in obj && toString.call(obj.mtime) === "[object Date]" && "ino" in obj && typeof obj.ino === "number" && "size" in obj && typeof obj.size === "number";
 	}
+	/**
+	* Generate a tag for a stat.
+	*
+	* @param {object} stat
+	* @return {string}
+	* @private
+	*/
 	function stattag(stat) {
 		var mtime = stat.mtime.getTime().toString(16);
 		return "\"" + stat.size.toString(16) + "-" + mtime + "\"";
@@ -22434,6 +22465,7 @@ var require_forwarded = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* Module exports.
 	* @public
 	*/
+	module.exports = forwarded;
 	/**
 	* Get all addresses in the request, using the `X-Forwarded-For` header.
 	*
@@ -22441,6 +22473,11 @@ var require_forwarded = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @return {array}
 	* @public
 	*/
+	function forwarded(req) {
+		if (!req) throw new TypeError("argument req is required");
+		var proxyAddrs = parse(req.headers["x-forwarded-for"] || "");
+		return [getSocketAddr(req)].concat(proxyAddrs);
+	}
 	/**
 	* Get the socket address for a request.
 	*
@@ -22448,21 +22485,15 @@ var require_forwarded = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @return {string}
 	* @private
 	*/
+	function getSocketAddr(req) {
+		return req.socket ? req.socket.remoteAddress : req.connection.remoteAddress;
+	}
 	/**
 	* Parse the X-Forwarded-For header.
 	*
 	* @param {string} header
 	* @private
 	*/
-	module.exports = forwarded;
-	function forwarded(req) {
-		if (!req) throw new TypeError("argument req is required");
-		var proxyAddrs = parse(req.headers["x-forwarded-for"] || "");
-		return [getSocketAddr(req)].concat(proxyAddrs);
-	}
-	function getSocketAddr(req) {
-		return req.socket ? req.socket.remoteAddress : req.connection.remoteAddress;
-	}
 	function parse(header) {
 		var end = header.length;
 		var list = [];
@@ -22581,7 +22612,7 @@ var require_ipaddr = /* @__PURE__ */ __commonJSMin(((exports, module, this$1) =>
 					0,
 					0
 				]), 10]],
-				private: [
+				"private": [
 					[new IPv4([
 						10,
 						0,
@@ -22743,26 +22774,26 @@ var require_ipaddr = /* @__PURE__ */ __commonJSMin(((exports, module, this$1) =>
 				return bytes;
 			};
 			IPv6.prototype.toNormalizedString = function() {
-				var addr = function() {
+				var addr = (function() {
 					var k, len, ref = this.parts, results = [];
 					for (k = 0, len = ref.length; k < len; k++) {
 						part = ref[k];
 						results.push(part.toString(16));
 					}
 					return results;
-				}.call(this).join(":"), part, suffix = "";
+				}).call(this).join(":"), part, suffix = "";
 				if (this.zoneId) suffix = "%" + this.zoneId;
 				return addr + suffix;
 			};
 			IPv6.prototype.toFixedLengthString = function() {
-				var addr = function() {
+				var addr = (function() {
 					var k, len, ref = this.parts, results = [];
 					for (k = 0, len = ref.length; k < len; k++) {
 						part = ref[k];
 						results.push(part.toString(16).padStart(4, "0"));
 					}
 					return results;
-				}.call(this).join(":"), part, suffix = "";
+				}).call(this).join(":"), part, suffix = "";
 				if (this.zoneId) suffix = "%" + this.zoneId;
 				return addr + suffix;
 			};
@@ -22940,7 +22971,7 @@ var require_ipaddr = /* @__PURE__ */ __commonJSMin(((exports, module, this$1) =>
 		zoneIndex = "%[0-9a-z]{1,}";
 		ipv6Regexes = {
 			zoneIndex: new RegExp(zoneIndex, "i"),
-			native: new RegExp("^(::)?(" + ipv6Part + ")?([0-9a-f]+)?(::)?(" + zoneIndex + ")?$", "i"),
+			"native": new RegExp("^(::)?(" + ipv6Part + ")?([0-9a-f]+)?(::)?(" + zoneIndex + ")?$", "i"),
 			transitional: new RegExp("^((?:" + ipv6Part + ")|(?:::)(?:" + ipv6Part + ")?)" + (ipv4Part + "\\." + ipv4Part + "\\." + ipv4Part + "\\." + ipv4Part) + ("(" + zoneIndex + ")?$"), "i")
 		};
 		expandIPv6 = function(string, parts) {
@@ -23164,88 +23195,26 @@ var require_proxy_addr = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* Module exports.
 	* @public
 	*/
+	module.exports = proxyaddr;
+	module.exports.all = alladdrs;
+	module.exports.compile = compile;
 	/**
 	* Module dependencies.
 	* @private
 	*/
+	var forwarded = require_forwarded();
+	var ipaddr = require_ipaddr();
 	/**
 	* Variables.
 	* @private
 	*/
+	var DIGIT_REGEXP = /^[0-9]+$/;
+	var isip = ipaddr.isValid;
+	var parseip = ipaddr.parse;
 	/**
 	* Pre-defined IP ranges.
 	* @private
 	*/
-	/**
-	* Get all addresses in the request, optionally stopping
-	* at the first untrusted.
-	*
-	* @param {Object} request
-	* @param {Function|Array|String} [trust]
-	* @public
-	*/
-	/**
-	* Compile argument into trust function.
-	*
-	* @param {Array|String} val
-	* @private
-	*/
-	/**
-	* Compile `arr` elements into range subnets.
-	*
-	* @param {Array} arr
-	* @private
-	*/
-	/**
-	* Compile range subnet array into trust function.
-	*
-	* @param {Array} rangeSubnets
-	* @private
-	*/
-	/**
-	* Parse IP notation string into range subnet.
-	*
-	* @param {String} note
-	* @private
-	*/
-	/**
-	* Parse netmask string into CIDR range.
-	*
-	* @param {String} netmask
-	* @private
-	*/
-	/**
-	* Determine address of proxied request.
-	*
-	* @param {Object} request
-	* @param {Function|Array|String} trust
-	* @public
-	*/
-	/**
-	* Static trust function to trust nothing.
-	*
-	* @private
-	*/
-	/**
-	* Compile trust function for multiple subnets.
-	*
-	* @param {Array} subnets
-	* @private
-	*/
-	/**
-	* Compile trust function for single subnet.
-	*
-	* @param {Object} subnet
-	* @private
-	*/
-	module.exports = proxyaddr;
-	module.exports.all = alladdrs;
-	module.exports.compile = compile;
-	var forwarded = require_forwarded();
-	var ipaddr = require_ipaddr();
-	var DIGIT_REGEXP = /^[0-9]+$/;
-	var isip = ipaddr.isValid;
-	var parseip = ipaddr.parse;
 	var IP_RANGES = {
 		linklocal: ["169.254.0.0/16", "fe80::/10"],
 		loopback: ["127.0.0.1/8", "::1/128"],
@@ -23256,6 +23225,14 @@ var require_proxy_addr = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			"fc00::/7"
 		]
 	};
+	/**
+	* Get all addresses in the request, optionally stopping
+	* at the first untrusted.
+	*
+	* @param {Object} request
+	* @param {Function|Array|String} [trust]
+	* @public
+	*/
 	function alladdrs(req, trust) {
 		var addrs = forwarded(req);
 		if (!trust) return addrs;
@@ -23266,6 +23243,12 @@ var require_proxy_addr = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		}
 		return addrs;
 	}
+	/**
+	* Compile argument into trust function.
+	*
+	* @param {Array|String} val
+	* @private
+	*/
 	function compile(val) {
 		if (!val) throw new TypeError("argument is required");
 		var trust;
@@ -23281,15 +23264,33 @@ var require_proxy_addr = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		}
 		return compileTrust(compileRangeSubnets(trust));
 	}
+	/**
+	* Compile `arr` elements into range subnets.
+	*
+	* @param {Array} arr
+	* @private
+	*/
 	function compileRangeSubnets(arr) {
 		var rangeSubnets = new Array(arr.length);
 		for (var i = 0; i < arr.length; i++) rangeSubnets[i] = parseipNotation(arr[i]);
 		return rangeSubnets;
 	}
+	/**
+	* Compile range subnet array into trust function.
+	*
+	* @param {Array} rangeSubnets
+	* @private
+	*/
 	function compileTrust(rangeSubnets) {
 		var len = rangeSubnets.length;
 		return len === 0 ? trustNone : len === 1 ? trustSingle(rangeSubnets[0]) : trustMulti(rangeSubnets);
 	}
+	/**
+	* Parse IP notation string into range subnet.
+	*
+	* @param {String} note
+	* @private
+	*/
 	function parseipNotation(note) {
 		var pos = note.lastIndexOf("/");
 		var str = pos !== -1 ? note.substring(0, pos) : note;
@@ -23305,19 +23306,43 @@ var require_proxy_addr = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		if (range <= 0 || range > max) throw new TypeError("invalid range on address: " + note);
 		return [ip, range];
 	}
+	/**
+	* Parse netmask string into CIDR range.
+	*
+	* @param {String} netmask
+	* @private
+	*/
 	function parseNetmask(netmask) {
 		var ip = parseip(netmask);
 		return ip.kind() === "ipv4" ? ip.prefixLengthFromSubnetMask() : null;
 	}
+	/**
+	* Determine address of proxied request.
+	*
+	* @param {Object} request
+	* @param {Function|Array|String} trust
+	* @public
+	*/
 	function proxyaddr(req, trust) {
 		if (!req) throw new TypeError("req argument is required");
 		if (!trust) throw new TypeError("trust argument is required");
 		var addrs = alladdrs(req, trust);
 		return addrs[addrs.length - 1];
 	}
+	/**
+	* Static trust function to trust nothing.
+	*
+	* @private
+	*/
 	function trustNone() {
 		return false;
 	}
+	/**
+	* Compile trust function for multiple subnets.
+	*
+	* @param {Array} subnets
+	* @private
+	*/
 	function trustMulti(subnets) {
 		return function trust(addr) {
 			if (!isip(addr)) return false;
@@ -23342,6 +23367,12 @@ var require_proxy_addr = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			return false;
 		};
 	}
+	/**
+	* Compile trust function for single subnet.
+	*
+	* @param {Object} subnet
+	* @private
+	*/
 	function trustSingle(subnet) {
 		var subnetip = subnet[0];
 		var subnetkind = subnetip.kind();
@@ -23641,51 +23672,6 @@ var require_is_promise = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 //#endregion
 //#region node_modules/path-to-regexp/dist/index.js
 var require_dist$2 = /* @__PURE__ */ __commonJSMin(((exports) => {
-	/**
-	* Escape text for stringify to path.
-	*/
-	/**
-	* Escape a regular expression string.
-	*/
-	/**
-	* Tokenized path instance.
-	*/
-	/**
-	* ParseError is thrown when there is an error processing the path.
-	*/
-	/**
-	* Parse a string for the raw tokens.
-	*/
-	/**
-	* Compile a string to a template function for the path.
-	*/
-	/**
-	* Convert a single token into a path building function.
-	*/
-	/**
-	* Transform a path into a match function.
-	*/
-	/**
-	* Transform a path into a regular expression and capture keys.
-	*/
-	/**
-	* Generate a flat list of sequence tokens from the given tokens.
-	*/
-	/**
-	* Transform a flat sequence of tokens into a regular expression.
-	*/
-	/**
-	* Block backtracking on previous text/delimiter.
-	*/
-	/**
-	* Stringify an array of tokens into a path string.
-	*/
-	/**
-	* Stringify token data into a path string.
-	*/
-	/**
-	* Stringify a parameter name, escaping when it cannot be emitted directly.
-	*/
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.PathError = exports.TokenData = void 0;
 	exports.parse = parse;
@@ -23698,12 +23684,21 @@ var require_dist$2 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	const ID_START = /^[$_\p{ID_Start}]$/u;
 	const ID_CONTINUE = /^[$\u200c\u200d\p{ID_Continue}]$/u;
 	const ID = /^[$_\p{ID_Start}][$\u200c\u200d\p{ID_Continue}]*$/u;
+	/**
+	* Escape text for stringify to path.
+	*/
 	function escapeText(str) {
 		return str.replace(/[{}()\[\]+?!:*\\]/g, "\\$&");
 	}
+	/**
+	* Escape a regular expression string.
+	*/
 	function escape(str) {
 		return str.replace(/[.+*?^${}()[\]|/\\]/g, "\\$&");
 	}
+	/**
+	* Tokenized path instance.
+	*/
 	var TokenData = class {
 		constructor(tokens, originalPath) {
 			this.tokens = tokens;
@@ -23711,6 +23706,9 @@ var require_dist$2 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	};
 	exports.TokenData = TokenData;
+	/**
+	* ParseError is thrown when there is an error processing the path.
+	*/
 	var PathError = class extends TypeError {
 		constructor(message, originalPath) {
 			let text = message;
@@ -23721,6 +23719,9 @@ var require_dist$2 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	};
 	exports.PathError = PathError;
+	/**
+	* Parse a string for the raw tokens.
+	*/
 	function parse(str, options = {}) {
 		const { encodePath = NOOP_VALUE } = options;
 		const chars = [...str];
@@ -23791,6 +23792,9 @@ var require_dist$2 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 		return new TokenData(consumeUntil(""), str);
 	}
+	/**
+	* Compile a string to a template function for the path.
+	*/
 	function compile(path, options = {}) {
 		const { encode = encodeURIComponent, delimiter = DEFAULT_DELIMITER } = options;
 		const fn = tokensToFunction((typeof path === "object" ? path : parse(path, options)).tokens, delimiter, encode);
@@ -23809,6 +23813,9 @@ var require_dist$2 = /* @__PURE__ */ __commonJSMin(((exports) => {
 			return result;
 		};
 	}
+	/**
+	* Convert a single token into a path building function.
+	*/
 	function tokenToFunction(token, delimiter, encode) {
 		if (token.type === "text") return () => token.value;
 		if (token.type === "group") {
@@ -23847,6 +23854,9 @@ var require_dist$2 = /* @__PURE__ */ __commonJSMin(((exports) => {
 			return encodeValue(value);
 		};
 	}
+	/**
+	* Transform a path into a match function.
+	*/
 	function match(path, options = {}) {
 		const { decode = decodeURIComponent, delimiter = DEFAULT_DELIMITER } = options;
 		const { regexp, keys } = pathToRegexp(path, options);
@@ -23872,6 +23882,9 @@ var require_dist$2 = /* @__PURE__ */ __commonJSMin(((exports) => {
 			};
 		};
 	}
+	/**
+	* Transform a path into a regular expression and capture keys.
+	*/
 	function pathToRegexp(path, options = {}) {
 		const { delimiter = DEFAULT_DELIMITER, end = true, sensitive = false, trailing = true } = options;
 		const keys = [];
@@ -23899,6 +23912,9 @@ var require_dist$2 = /* @__PURE__ */ __commonJSMin(((exports) => {
 			keys
 		};
 	}
+	/**
+	* Generate a flat list of sequence tokens from the given tokens.
+	*/
 	function flatten(tokens, index, result, callback) {
 		while (index < tokens.length) {
 			const token = tokens[index++];
@@ -23912,6 +23928,9 @@ var require_dist$2 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 		callback(result);
 	}
+	/**
+	* Transform a flat sequence of tokens into a regular expression.
+	*/
 	function toRegExpSource(tokens, delimiter, keys, originalPath) {
 		let result = "";
 		let backtrack = "";
@@ -23965,6 +23984,9 @@ var require_dist$2 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 		return result;
 	}
+	/**
+	* Block backtracking on previous text/delimiter.
+	*/
 	function negate(a, b) {
 		if (b.length > a.length) return negate(b, a);
 		if (a === b) b = "";
@@ -23972,6 +23994,9 @@ var require_dist$2 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		if (a.length > 1) return `(?:(?!${escape(a)})[^${escape(b)}])`;
 		return `[^${escape(a + b)}]`;
 	}
+	/**
+	* Stringify an array of tokens into a path string.
+	*/
 	function stringifyTokens(tokens, index) {
 		let value = "";
 		while (index < tokens.length) {
@@ -23996,9 +24021,15 @@ var require_dist$2 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 		return value;
 	}
+	/**
+	* Stringify token data into a path string.
+	*/
 	function stringify(data) {
 		return stringifyTokens(data.tokens, 0);
 	}
+	/**
+	* Stringify a parameter name, escaping when it cannot be emitted directly.
+	*/
 	function stringifyName(name, next) {
 		if (!ID.test(name)) return JSON.stringify(name);
 		if ((next === null || next === void 0 ? void 0 : next.type) === "text" && ID_CONTINUE.test(next.value[0])) return JSON.stringify(name);
@@ -24018,54 +24049,19 @@ var require_layer = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* Module dependencies.
 	* @private
 	*/
-	/**
-	* Module variables.
-	* @private
-	*/
-	/**
-	* Expose `Layer`.
-	*/
-	/**
-	* Handle the error for the layer.
-	*
-	* @param {Error} error
-	* @param {Request} req
-	* @param {Response} res
-	* @param {function} next
-	* @api private
-	*/
-	/**
-	* Handle the request for the layer.
-	*
-	* @param {Request} req
-	* @param {Response} res
-	* @param {function} next
-	* @api private
-	*/
-	/**
-	* Check if this route matches `path`, if so
-	* populate `.params`.
-	*
-	* @param {String} path
-	* @return {Boolean}
-	* @api private
-	*/
-	/**
-	* Decode param value.
-	*
-	* @param {string} val
-	* @return {string}
-	* @private
-	*/
-	/**
-	* Loosens the given path for path-to-regexp matching.
-	*/
 	const isPromise = require_is_promise();
 	const pathRegexp = require_dist$2();
 	const debug = require_src()("router:layer");
 	const deprecate = require_depd()("router");
+	/**
+	* Module variables.
+	* @private
+	*/
 	const TRAILING_SLASH_REGEXP = /\/+$/;
 	const MATCHING_GROUP_REGEXP = /\((?:\?<(.*?)>)?(?!\?)/g;
+	/**
+	* Expose `Layer`.
+	*/
 	module.exports = Layer;
 	function Layer(path, options, fn) {
 		if (!(this instanceof Layer)) return new Layer(path, options, fn);
@@ -24110,6 +24106,15 @@ var require_layer = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		}
 		this.matchers = Array.isArray(path) ? path.map(matcher) : [matcher(path)];
 	}
+	/**
+	* Handle the error for the layer.
+	*
+	* @param {Error} error
+	* @param {Request} req
+	* @param {Response} res
+	* @param {function} next
+	* @api private
+	*/
 	Layer.prototype.handleError = function handleError(error, req, res, next) {
 		const fn = this.handle;
 		if (fn.length !== 4) return next(error);
@@ -24125,6 +24130,14 @@ var require_layer = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			next(err);
 		}
 	};
+	/**
+	* Handle the request for the layer.
+	*
+	* @param {Request} req
+	* @param {Response} res
+	* @param {function} next
+	* @api private
+	*/
 	Layer.prototype.handleRequest = function handleRequest(req, res, next) {
 		const fn = this.handle;
 		if (fn.length > 3) return next();
@@ -24140,6 +24153,14 @@ var require_layer = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			next(err);
 		}
 	};
+	/**
+	* Check if this route matches `path`, if so
+	* populate `.params`.
+	*
+	* @param {String} path
+	* @return {Boolean}
+	* @api private
+	*/
 	Layer.prototype.match = function match(path) {
 		let match;
 		if (path != null) {
@@ -24164,6 +24185,13 @@ var require_layer = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		this.keys = Object.keys(match.params);
 		return true;
 	};
+	/**
+	* Decode param value.
+	*
+	* @param {string} val
+	* @return {string}
+	* @private
+	*/
 	function decodeParam(val) {
 		if (typeof val !== "string" || val.length === 0) return val;
 		try {
@@ -24176,6 +24204,9 @@ var require_layer = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			throw err;
 		}
 	}
+	/**
+	* Loosens the given path for path-to-regexp matching.
+	*/
 	function loosen(path) {
 		if (path instanceof RegExp || path === "/") return path;
 		return Array.isArray(path) ? path.map(function(p) {
@@ -24196,31 +24227,82 @@ var require_route = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* Module dependencies.
 	* @private
 	*/
+	const debug = require_src()("router:route");
+	const Layer = require_layer();
+	const { METHODS } = __require("node:http");
 	/**
 	* Module variables.
 	* @private
 	*/
+	const slice = Array.prototype.slice;
+	const flatten = Array.prototype.flat;
+	const methods = METHODS.map((method) => method.toLowerCase());
 	/**
 	* Expose `Route`.
 	*/
+	module.exports = Route;
 	/**
 	* Initialize `Route` with the given `path`,
 	*
 	* @param {String} path
 	* @api private
 	*/
+	function Route(path) {
+		debug("new %o", path);
+		this.path = path;
+		this.stack = [];
+		this.methods = Object.create(null);
+	}
 	/**
 	* @private
 	*/
+	Route.prototype._handlesMethod = function _handlesMethod(method) {
+		if (this.methods._all) return true;
+		let name = typeof method === "string" ? method.toLowerCase() : method;
+		if (name === "head" && !this.methods.head) name = "get";
+		return Boolean(this.methods[name]);
+	};
 	/**
 	* @return {array} supported HTTP methods
 	* @private
 	*/
+	Route.prototype._methods = function _methods() {
+		const methods = Object.keys(this.methods);
+		if (this.methods.get && !this.methods.head) methods.push("head");
+		for (let i = 0; i < methods.length; i++) methods[i] = methods[i].toUpperCase();
+		return methods;
+	};
 	/**
 	* dispatch req, res into this route
 	*
 	* @private
 	*/
+	Route.prototype.dispatch = function dispatch(req, res, done) {
+		let idx = 0;
+		const stack = this.stack;
+		let sync = 0;
+		if (stack.length === 0) return done();
+		let method = typeof req.method === "string" ? req.method.toLowerCase() : req.method;
+		if (method === "head" && !this.methods.head) method = "get";
+		req.route = this;
+		next();
+		function next(err) {
+			if (err && err === "route") return done();
+			if (err && err === "router") return done(err);
+			if (idx >= stack.length) return done(err);
+			if (++sync > 100) return setImmediate(next, err);
+			let layer;
+			let match;
+			while (match !== true && idx < stack.length) {
+				layer = stack[idx++];
+				match = !layer.method || layer.method === method;
+			}
+			if (match !== true) return done(err);
+			if (err) layer.handleError(err, req, res, next);
+			else layer.handleRequest(req, res, next);
+			sync = 0;
+		}
+	};
 	/**
 	* Add a handler for all HTTP verbs to this route.
 	*
@@ -24248,57 +24330,6 @@ var require_route = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @return {Route} for chaining
 	* @api public
 	*/
-	const debug = require_src()("router:route");
-	const Layer = require_layer();
-	const { METHODS } = __require("node:http");
-	const slice = Array.prototype.slice;
-	const flatten = Array.prototype.flat;
-	const methods = METHODS.map((method) => method.toLowerCase());
-	module.exports = Route;
-	function Route(path) {
-		debug("new %o", path);
-		this.path = path;
-		this.stack = [];
-		this.methods = Object.create(null);
-	}
-	Route.prototype._handlesMethod = function _handlesMethod(method) {
-		if (this.methods._all) return true;
-		let name = typeof method === "string" ? method.toLowerCase() : method;
-		if (name === "head" && !this.methods.head) name = "get";
-		return Boolean(this.methods[name]);
-	};
-	Route.prototype._methods = function _methods() {
-		const methods = Object.keys(this.methods);
-		if (this.methods.get && !this.methods.head) methods.push("head");
-		for (let i = 0; i < methods.length; i++) methods[i] = methods[i].toUpperCase();
-		return methods;
-	};
-	Route.prototype.dispatch = function dispatch(req, res, done) {
-		let idx = 0;
-		const stack = this.stack;
-		let sync = 0;
-		if (stack.length === 0) return done();
-		let method = typeof req.method === "string" ? req.method.toLowerCase() : req.method;
-		if (method === "head" && !this.methods.head) method = "get";
-		req.route = this;
-		next();
-		function next(err) {
-			if (err && err === "route") return done();
-			if (err && err === "router") return done(err);
-			if (idx >= stack.length) return done(err);
-			if (++sync > 100) return setImmediate(next, err);
-			let layer;
-			let match;
-			while (match !== true && idx < stack.length) {
-				layer = stack[idx++];
-				match = !layer.method || layer.method === method;
-			}
-			if (match !== true) return done(err);
-			if (err) layer.handleError(err, req, res, next);
-			else layer.handleRequest(req, res, next);
-			sync = 0;
-		}
-	};
 	Route.prototype.all = function all(handler) {
 		const callbacks = flatten.call(slice.call(arguments), Infinity);
 		if (callbacks.length === 0) throw new TypeError("argument handler is required");
@@ -24342,16 +24373,28 @@ var require_router = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* Module dependencies.
 	* @private
 	*/
+	const isPromise = require_is_promise();
+	const Layer = require_layer();
+	const { METHODS } = __require("node:http");
+	const parseUrl = require_parseurl();
+	const Route = require_route();
+	const debug = require_src()("router");
+	const deprecate = require_depd()("router");
 	/**
 	* Module variables.
 	* @private
 	*/
+	const slice = Array.prototype.slice;
+	const flatten = Array.prototype.flat;
+	const methods = METHODS.map((method) => method.toLowerCase());
 	/**
 	* Expose `Router`.
 	*/
+	module.exports = Router;
 	/**
 	* Expose `Route`.
 	*/
+	module.exports.Route = Route;
 	/**
 	* Initialize a new `Router` with the given `options`.
 	*
@@ -24359,10 +24402,25 @@ var require_router = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @return {Router} which is a callable function
 	* @public
 	*/
+	function Router(options) {
+		if (!(this instanceof Router)) return new Router(options);
+		const opts = options || {};
+		function router(req, res, next) {
+			router.handle(req, res, next);
+		}
+		Object.setPrototypeOf(router, this);
+		router.caseSensitive = opts.caseSensitive;
+		router.mergeParams = opts.mergeParams;
+		router.params = {};
+		router.strict = opts.strict;
+		router.stack = [];
+		return router;
+	}
 	/**
 	* Router prototype inherits from a Function.
 	*/
 	/* istanbul ignore next */
+	Router.prototype = function() {};
 	/**
 	* Map the given param placeholder `name`(s) to the given callback.
 	*
@@ -24395,120 +24453,6 @@ var require_router = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @param {function} fn
 	* @public
 	*/
-	/**
-	* Dispatch a req, res into the router.
-	*
-	* @private
-	*/
-	/**
-	* Use the given middleware function, with optional path, defaulting to "/".
-	*
-	* Use (like `.all`) will run for any http METHOD, but it will not add
-	* handlers for those methods so OPTIONS requests will not consider `.use`
-	* functions even if they could respond.
-	*
-	* The other difference is that _route_ path is stripped and not visible
-	* to the handler function. The main effect of this feature is that mounted
-	* handlers can operate without any code changes regardless of the "prefix"
-	* pathname.
-	*
-	* @public
-	*/
-	/**
-	* Create a new Route for the given path.
-	*
-	* Each route contains a separate middleware stack and VERB handlers.
-	*
-	* See the Route api documentation for details on adding handlers
-	* and middleware to routes.
-	*
-	* @param {string} path
-	* @return {Route}
-	* @public
-	*/
-	/**
-	* Generate a callback that will make an OPTIONS response.
-	*
-	* @param {OutgoingMessage} res
-	* @param {array} methods
-	* @private
-	*/
-	/**
-	* Get pathname of request.
-	*
-	* @param {IncomingMessage} req
-	* @private
-	*/
-	/**
-	* Get get protocol + host for a URL.
-	*
-	* @param {string} url
-	* @private
-	*/
-	/**
-	* Match path to a layer.
-	*
-	* @param {Layer} layer
-	* @param {string} path
-	* @private
-	*/
-	/**
-	* Merge params with parent params
-	*
-	* @private
-	*/
-	/**
-	* Process any parameters for the layer.
-	*
-	* @private
-	*/
-	/**
-	* Restore obj props after function
-	*
-	* @private
-	*/
-	/**
-	* Send an OPTIONS response.
-	*
-	* @private
-	*/
-	/**
-	* Try to send an OPTIONS response.
-	*
-	* @private
-	*/
-	/**
-	* Wrap a function
-	*
-	* @private
-	*/
-	const isPromise = require_is_promise();
-	const Layer = require_layer();
-	const { METHODS } = __require("node:http");
-	const parseUrl = require_parseurl();
-	const Route = require_route();
-	const debug = require_src()("router");
-	const deprecate = require_depd()("router");
-	const slice = Array.prototype.slice;
-	const flatten = Array.prototype.flat;
-	const methods = METHODS.map((method) => method.toLowerCase());
-	module.exports = Router;
-	module.exports.Route = Route;
-	function Router(options) {
-		if (!(this instanceof Router)) return new Router(options);
-		const opts = options || {};
-		function router(req, res, next) {
-			router.handle(req, res, next);
-		}
-		Object.setPrototypeOf(router, this);
-		router.caseSensitive = opts.caseSensitive;
-		router.mergeParams = opts.mergeParams;
-		router.params = {};
-		router.strict = opts.strict;
-		router.stack = [];
-		return router;
-	}
-	Router.prototype = function() {};
 	Router.prototype.param = function param(name, fn) {
 		if (!name) throw new TypeError("argument name is required");
 		if (typeof name !== "string") throw new TypeError("argument name must be a string");
@@ -24519,6 +24463,11 @@ var require_router = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		params.push(fn);
 		return this;
 	};
+	/**
+	* Dispatch a req, res into the router.
+	*
+	* @private
+	*/
 	Router.prototype.handle = function handle(req, res, callback) {
 		if (!callback) throw new TypeError("argument callback is required");
 		debug("dispatching %s %s", req.method, req.url);
@@ -24619,6 +24568,20 @@ var require_router = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			else layer.handleRequest(req, res, next);
 		}
 	};
+	/**
+	* Use the given middleware function, with optional path, defaulting to "/".
+	*
+	* Use (like `.all`) will run for any http METHOD, but it will not add
+	* handlers for those methods so OPTIONS requests will not consider `.use`
+	* functions even if they could respond.
+	*
+	* The other difference is that _route_ path is stripped and not visible
+	* to the handler function. The main effect of this feature is that mounted
+	* handlers can operate without any code changes regardless of the "prefix"
+	* pathname.
+	*
+	* @public
+	*/
 	Router.prototype.use = function use(handler) {
 		let offset = 0;
 		let path = "/";
@@ -24646,6 +24609,18 @@ var require_router = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		}
 		return this;
 	};
+	/**
+	* Create a new Route for the given path.
+	*
+	* Each route contains a separate middleware stack and VERB handlers.
+	*
+	* See the Route api documentation for details on adding handlers
+	* and middleware to routes.
+	*
+	* @param {string} path
+	* @return {Route}
+	* @public
+	*/
 	Router.prototype.route = function route(path) {
 		const route = new Route(path);
 		const layer = new Layer(path, {
@@ -24667,12 +24642,25 @@ var require_router = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			return this;
 		};
 	});
+	/**
+	* Generate a callback that will make an OPTIONS response.
+	*
+	* @param {OutgoingMessage} res
+	* @param {array} methods
+	* @private
+	*/
 	function generateOptionsResponder(res, methods) {
 		return function onDone(fn, err) {
 			if (err || methods.length === 0) return fn(err);
 			trySendOptionsResponse(res, methods, fn);
 		};
 	}
+	/**
+	* Get pathname of request.
+	*
+	* @param {IncomingMessage} req
+	* @private
+	*/
 	function getPathname(req) {
 		try {
 			return parseUrl(req).pathname;
@@ -24680,6 +24668,12 @@ var require_router = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			return;
 		}
 	}
+	/**
+	* Get get protocol + host for a URL.
+	*
+	* @param {string} url
+	* @private
+	*/
 	function getProtohost(url) {
 		if (typeof url !== "string" || url.length === 0 || url[0] === "/") return;
 		const searchIndex = url.indexOf("?");
@@ -24687,6 +24681,13 @@ var require_router = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		const fqdnIndex = url.substring(0, pathLength).indexOf("://");
 		return fqdnIndex !== -1 ? url.substring(0, url.indexOf("/", 3 + fqdnIndex)) : void 0;
 	}
+	/**
+	* Match path to a layer.
+	*
+	* @param {Layer} layer
+	* @param {string} path
+	* @private
+	*/
 	function matchLayer(layer, path) {
 		try {
 			return layer.match(path);
@@ -24694,6 +24695,11 @@ var require_router = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			return err;
 		}
 	}
+	/**
+	* Merge params with parent params
+	*
+	* @private
+	*/
 	function mergeParams(params, parent) {
 		if (typeof parent !== "object" || !parent) return params;
 		const obj = Object.assign({}, parent);
@@ -24708,6 +24714,11 @@ var require_router = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		}
 		return Object.assign(obj, params);
 	}
+	/**
+	* Process any parameters for the layer.
+	*
+	* @private
+	*/
 	function processParams(params, layer, called, req, res, done) {
 		const keys = layer.keys;
 		if (!keys || keys.length === 0) return done();
@@ -24760,6 +24771,11 @@ var require_router = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		}
 		param();
 	}
+	/**
+	* Restore obj props after function
+	*
+	* @private
+	*/
 	function restore(fn, obj) {
 		const props = new Array(arguments.length - 2);
 		const vals = new Array(arguments.length - 2);
@@ -24772,6 +24788,11 @@ var require_router = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			return fn.apply(this, arguments);
 		};
 	}
+	/**
+	* Send an OPTIONS response.
+	*
+	* @private
+	*/
 	function sendOptionsResponse(res, methods) {
 		const options = Object.create(null);
 		for (let i = 0; i < methods.length; i++) options[methods[i]] = true;
@@ -24782,6 +24803,11 @@ var require_router = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		res.setHeader("X-Content-Type-Options", "nosniff");
 		res.end(allow);
 	}
+	/**
+	* Try to send an OPTIONS response.
+	*
+	* @private
+	*/
 	function trySendOptionsResponse(res, methods, next) {
 		try {
 			sendOptionsResponse(res, methods);
@@ -24789,6 +24815,11 @@ var require_router = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			next(err);
 		}
 	}
+	/**
+	* Wrap a function
+	*
+	* @private
+	*/
 	function wrap(old, fn) {
 		return function proxy() {
 			const args = new Array(arguments.length + 1);
@@ -25269,20 +25300,16 @@ var require_application = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 * MIT Licensed
 */
 var require_accept = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	var contentType = require_dist$3();
 	/**
 	* Module exports.
 	* @private
 	*/
+	module.exports = parseAccept;
 	/**
 	* Parse an Accept-style header.
 	* @private
 	*/
-	/**
-	* Skip optional whitespace.
-	* @private
-	*/
-	var contentType = require_dist$3();
-	module.exports = parseAccept;
 	function parseAccept(header) {
 		var values = [];
 		var index = 0;
@@ -25298,6 +25325,10 @@ var require_accept = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		}
 		return values;
 	}
+	/**
+	* Skip optional whitespace.
+	* @private
+	*/
 	function skipOptionalWhitespace(header, index) {
 		var cursor = index;
 		while (header.charCodeAt(cursor) === 32 || header.charCodeAt(cursor) === 9) cursor++;
@@ -25314,45 +25345,17 @@ var require_accept = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 * MIT Licensed
 */
 var require_charset = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	var parseAccept = require_accept();
 	/**
 	* Module exports.
 	* @public
 	*/
+	module.exports = preferredCharsets;
+	module.exports.preferredCharsets = preferredCharsets;
 	/**
 	* Module variables.
 	* @private
 	*/
-	/**
-	* Format a parsed charset for negotiation.
-	* @private
-	*/
-	/**
-	* Get the priority of a charset.
-	* @private
-	*/
-	/**
-	* Get the specificity of the charset.
-	* @private
-	*/
-	/**
-	* Get the preferred charsets from an Accept-Charset header.
-	* @public
-	*/
-	/**
-	* Compare two specs.
-	* @private
-	*/
-	/**
-	* Get full charset string.
-	* @private
-	*/
-	/**
-	* Check if a spec has any quality.
-	* @private
-	*/
-	var parseAccept = require_accept();
-	module.exports = preferredCharsets;
-	module.exports.preferredCharsets = preferredCharsets;
 	function parseAcceptCharset(accept) {
 		var accepts = parseAccept(accept);
 		for (var i = 0, j = 0; i < accepts.length; i++) {
@@ -25362,6 +25365,10 @@ var require_charset = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		accepts.length = j;
 		return accepts;
 	}
+	/**
+	* Format a parsed charset for negotiation.
+	* @private
+	*/
 	function formatCharset(parsed, i) {
 		if (!parsed.type) return null;
 		return {
@@ -25370,6 +25377,10 @@ var require_charset = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			i
 		};
 	}
+	/**
+	* Get the priority of a charset.
+	* @private
+	*/
 	function getCharsetPriority(charset, accepted, index) {
 		var priority = {
 			o: -1,
@@ -25382,6 +25393,10 @@ var require_charset = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		}
 		return priority;
 	}
+	/**
+	* Get the specificity of the charset.
+	* @private
+	*/
 	function specify(charset, spec, index) {
 		var s = 0;
 		if (spec.charset.toLowerCase() === charset.toLowerCase()) s |= 1;
@@ -25393,6 +25408,10 @@ var require_charset = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			s
 		};
 	}
+	/**
+	* Get the preferred charsets from an Accept-Charset header.
+	* @public
+	*/
 	function preferredCharsets(accept, provided) {
 		var accepts = parseAcceptCharset(accept === void 0 ? "*" : accept || "");
 		if (!provided) return accepts.filter(isQuality).sort(compareSpecs).map(getFullCharset);
@@ -25403,12 +25422,24 @@ var require_charset = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			return provided[priorities.indexOf(priority)];
 		});
 	}
+	/**
+	* Compare two specs.
+	* @private
+	*/
 	function compareSpecs(a, b) {
 		return b.q - a.q || b.s - a.s || a.o - b.o || a.i - b.i || 0;
 	}
+	/**
+	* Get full charset string.
+	* @private
+	*/
 	function getFullCharset(spec) {
 		return spec.charset;
 	}
+	/**
+	* Check if a spec has any quality.
+	* @private
+	*/
 	function isQuality(spec) {
 		return spec.q > 0;
 	}
@@ -25423,45 +25454,17 @@ var require_charset = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 * MIT Licensed
 */
 var require_encoding = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	var parseAccept = require_accept();
 	/**
 	* Module exports.
 	* @public
 	*/
+	module.exports = preferredEncodings;
+	module.exports.preferredEncodings = preferredEncodings;
 	/**
 	* Module variables.
 	* @private
 	*/
-	/**
-	* Format a parsed encoding for negotiation.
-	* @private
-	*/
-	/**
-	* Get the priority of an encoding.
-	* @private
-	*/
-	/**
-	* Get the specificity of the encoding.
-	* @private
-	*/
-	/**
-	* Get the preferred encodings from an Accept-Encoding header.
-	* @public
-	*/
-	/**
-	* Compare two specs.
-	* @private
-	*/
-	/**
-	* Get full encoding string.
-	* @private
-	*/
-	/**
-	* Check if a spec has any quality.
-	* @private
-	*/
-	var parseAccept = require_accept();
-	module.exports = preferredEncodings;
-	module.exports.preferredEncodings = preferredEncodings;
 	function parseAcceptEncoding(accept) {
 		var accepts = parseAccept(accept);
 		var hasIdentity = false;
@@ -25482,6 +25485,10 @@ var require_encoding = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		accepts.length = j;
 		return accepts;
 	}
+	/**
+	* Format a parsed encoding for negotiation.
+	* @private
+	*/
 	function formatEncoding(parsed, i) {
 		if (!parsed.type) return null;
 		return {
@@ -25490,6 +25497,10 @@ var require_encoding = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			i
 		};
 	}
+	/**
+	* Get the priority of an encoding.
+	* @private
+	*/
 	function getEncodingPriority(encoding, accepted, index) {
 		var priority = {
 			encoding,
@@ -25503,6 +25514,10 @@ var require_encoding = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		}
 		return priority;
 	}
+	/**
+	* Get the specificity of the encoding.
+	* @private
+	*/
 	function specify(encoding, spec, index) {
 		var s = 0;
 		if (spec.encoding.toLowerCase() === encoding.toLowerCase()) s |= 1;
@@ -25515,6 +25530,10 @@ var require_encoding = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			s
 		};
 	}
+	/**
+	* Get the preferred encodings from an Accept-Encoding header.
+	* @public
+	*/
 	function preferredEncodings(accept, provided, preferred) {
 		var accepts = parseAcceptEncoding(accept || "");
 		var comparator = preferred ? function comparator(a, b) {
@@ -25533,12 +25552,24 @@ var require_encoding = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			return provided[priorities.indexOf(priority)];
 		});
 	}
+	/**
+	* Compare two specs.
+	* @private
+	*/
 	function compareSpecs(a, b) {
 		return b.q - a.q || b.s - a.s || a.o - b.o || a.i - b.i;
 	}
+	/**
+	* Get full encoding string.
+	* @private
+	*/
 	function getFullEncoding(spec) {
 		return spec.encoding;
 	}
+	/**
+	* Check if a spec has any quality.
+	* @private
+	*/
 	function isQuality(spec) {
 		return spec.q > 0;
 	}
@@ -25553,46 +25584,18 @@ var require_encoding = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 * MIT Licensed
 */
 var require_language = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	var contentType = require_dist$3();
+	var parseAccept = require_accept();
 	/**
 	* Module exports.
 	* @public
 	*/
+	module.exports = preferredLanguages;
+	module.exports.preferredLanguages = preferredLanguages;
 	/**
 	* Module variables.
 	* @private
 	*/
-	/**
-	* Format a parsed language for negotiation.
-	* @private
-	*/
-	/**
-	* Get the priority of a language.
-	* @private
-	*/
-	/**
-	* Get the specificity of the language.
-	* @private
-	*/
-	/**
-	* Get the preferred languages from an Accept-Language header.
-	* @public
-	*/
-	/**
-	* Compare two specs.
-	* @private
-	*/
-	/**
-	* Get full language string.
-	* @private
-	*/
-	/**
-	* Check if a spec has any quality.
-	* @private
-	*/
-	var contentType = require_dist$3();
-	var parseAccept = require_accept();
-	module.exports = preferredLanguages;
-	module.exports.preferredLanguages = preferredLanguages;
 	function parseAcceptLanguage(accept) {
 		var accepts = parseAccept(accept);
 		for (var i = 0, j = 0; i < accepts.length; i++) {
@@ -25602,6 +25605,10 @@ var require_language = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		accepts.length = j;
 		return accepts;
 	}
+	/**
+	* Format a parsed language for negotiation.
+	* @private
+	*/
 	function formatLanguage(parsed, i) {
 		if (!parsed.type) return null;
 		var hyphen = parsed.type.indexOf("-");
@@ -25613,6 +25620,10 @@ var require_language = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			full: parsed.type
 		};
 	}
+	/**
+	* Get the priority of a language.
+	* @private
+	*/
 	function getLanguagePriority(language, accepted, index) {
 		var priority = {
 			o: -1,
@@ -25625,6 +25636,10 @@ var require_language = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		}
 		return priority;
 	}
+	/**
+	* Get the specificity of the language.
+	* @private
+	*/
 	function specify(language, spec, index) {
 		var p = formatLanguage(contentType.parse(language), 0);
 		if (!p) return null;
@@ -25640,6 +25655,10 @@ var require_language = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			s
 		};
 	}
+	/**
+	* Get the preferred languages from an Accept-Language header.
+	* @public
+	*/
 	function preferredLanguages(accept, provided) {
 		var accepts = parseAcceptLanguage(accept === void 0 ? "*" : accept || "");
 		if (!provided) return accepts.filter(isQuality).sort(compareSpecs).map(getFullLanguage);
@@ -25650,12 +25669,24 @@ var require_language = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			return provided[priorities.indexOf(priority)];
 		});
 	}
+	/**
+	* Compare two specs.
+	* @private
+	*/
 	function compareSpecs(a, b) {
 		return b.q - a.q || b.s - a.s || a.o - b.o || a.i - b.i || 0;
 	}
+	/**
+	* Get full language string.
+	* @private
+	*/
 	function getFullLanguage(spec) {
 		return spec.full;
 	}
+	/**
+	* Check if a spec has any quality.
+	* @private
+	*/
 	function isQuality(spec) {
 		return spec.q > 0;
 	}
@@ -25670,46 +25701,18 @@ var require_language = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 * MIT Licensed
 */
 var require_mediaType = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	var contentType = require_dist$3();
+	var parseAcceptHeader = require_accept();
 	/**
 	* Module exports.
 	* @public
 	*/
+	module.exports = preferredMediaTypes;
+	module.exports.preferredMediaTypes = preferredMediaTypes;
 	/**
 	* Module variables.
 	* @private
 	*/
-	/**
-	* Format a parsed content type for negotiation.
-	* @private
-	*/
-	/**
-	* Get the priority of a media type.
-	* @private
-	*/
-	/**
-	* Get the specificity of the media type.
-	* @private
-	*/
-	/**
-	* Get the preferred media types from an Accept header.
-	* @public
-	*/
-	/**
-	* Compare two specs.
-	* @private
-	*/
-	/**
-	* Get full type string.
-	* @private
-	*/
-	/**
-	* Check if a spec has any quality.
-	* @private
-	*/
-	var contentType = require_dist$3();
-	var parseAcceptHeader = require_accept();
-	module.exports = preferredMediaTypes;
-	module.exports.preferredMediaTypes = preferredMediaTypes;
 	function parseAccept(accept) {
 		var accepts = parseAcceptHeader(accept);
 		for (var i = 0, j = 0; i < accepts.length; i++) {
@@ -25719,6 +25722,10 @@ var require_mediaType = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		accepts.length = j;
 		return accepts;
 	}
+	/**
+	* Format a parsed content type for negotiation.
+	* @private
+	*/
 	function formatMediaType(parsed, i) {
 		var slash = parsed.type.indexOf("/");
 		if (slash === -1) return null;
@@ -25732,6 +25739,10 @@ var require_mediaType = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			i
 		};
 	}
+	/**
+	* Get the priority of a media type.
+	* @private
+	*/
 	function getMediaTypePriority(type, accepted, index) {
 		var priority = {
 			o: -1,
@@ -25744,6 +25755,10 @@ var require_mediaType = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		}
 		return priority;
 	}
+	/**
+	* Get the specificity of the media type.
+	* @private
+	*/
 	function specify(type, spec, index) {
 		var p = formatMediaType(contentType.parse(type), 0);
 		var s = 0;
@@ -25766,6 +25781,10 @@ var require_mediaType = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			s
 		};
 	}
+	/**
+	* Get the preferred media types from an Accept header.
+	* @public
+	*/
 	function preferredMediaTypes(accept, provided) {
 		var accepts = parseAccept(accept === void 0 ? "*/*" : accept || "");
 		if (!provided) return accepts.filter(isQuality).sort(compareSpecs).map(getFullType);
@@ -25776,12 +25795,24 @@ var require_mediaType = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			return provided[priorities.indexOf(priority)];
 		});
 	}
+	/**
+	* Compare two specs.
+	* @private
+	*/
 	function compareSpecs(a, b) {
 		return b.q - a.q || b.s - a.s || a.o - b.o || a.i - b.i || 0;
 	}
+	/**
+	* Get full type string.
+	* @private
+	*/
 	function getFullType(spec) {
 		return spec.type + "/" + spec.subtype;
 	}
+	/**
+	* Check if a spec has any quality.
+	* @private
+	*/
 	function isQuality(spec) {
 		return spec.q > 0;
 	}
@@ -25796,21 +25827,21 @@ var require_mediaType = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 * MIT Licensed
 */
 var require_negotiator = /* @__PURE__ */ __commonJSMin(((exports, module) => {
+	var preferredCharsets = require_charset();
+	var preferredEncodings = require_encoding();
+	var preferredLanguages = require_language();
+	var preferredMediaTypes = require_mediaType();
 	/**
 	* Module exports.
 	* @public
 	*/
+	module.exports = Negotiator;
+	module.exports.Negotiator = Negotiator;
 	/**
 	* Create a Negotiator instance from a request.
 	* @param {object} request
 	* @public
 	*/
-	var preferredCharsets = require_charset();
-	var preferredEncodings = require_encoding();
-	var preferredLanguages = require_language();
-	var preferredMediaTypes = require_mediaType();
-	module.exports = Negotiator;
-	module.exports.Negotiator = Negotiator;
 	function Negotiator(request) {
 		if (!(this instanceof Negotiator)) return new Negotiator(request);
 		this.request = request;
@@ -25866,16 +25897,24 @@ var require_accepts = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* Module dependencies.
 	* @private
 	*/
+	var Negotiator = require_negotiator();
+	var mime = require_mime_types();
 	/**
 	* Module exports.
 	* @public
 	*/
+	module.exports = Accepts;
 	/**
 	* Create a new Accepts object for the given req.
 	*
 	* @param {object} req
 	* @public
 	*/
+	function Accepts(req) {
+		if (!(this instanceof Accepts)) return new Accepts(req);
+		this.headers = req.headers;
+		this.negotiator = new Negotiator(req);
+	}
 	/**
 	* Check if the given `type(s)` is acceptable, returning
 	* the best match when true, otherwise `undefined`, in which
@@ -25916,64 +25955,6 @@ var require_accepts = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @return {String|Array|Boolean}
 	* @public
 	*/
-	/**
-	* Return accepted encodings or best fit based on `encodings`.
-	*
-	* Given `Accept-Encoding: gzip, deflate`
-	* an array sorted by quality is returned:
-	*
-	*     ['gzip', 'deflate']
-	*
-	* @param {String|Array} encodings...
-	* @return {String|Array}
-	* @public
-	*/
-	/**
-	* Return accepted charsets or best fit based on `charsets`.
-	*
-	* Given `Accept-Charset: utf-8, iso-8859-1;q=0.2, utf-7;q=0.5`
-	* an array sorted by quality is returned:
-	*
-	*     ['utf-8', 'utf-7', 'iso-8859-1']
-	*
-	* @param {String|Array} charsets...
-	* @return {String|Array}
-	* @public
-	*/
-	/**
-	* Return accepted languages or best fit based on `langs`.
-	*
-	* Given `Accept-Language: en;q=0.8, es, pt`
-	* an array sorted by quality is returned:
-	*
-	*     ['es', 'pt', 'en']
-	*
-	* @param {String|Array} langs...
-	* @return {Array|String}
-	* @public
-	*/
-	/**
-	* Convert extnames to mime.
-	*
-	* @param {String} type
-	* @return {String}
-	* @private
-	*/
-	/**
-	* Check if mime is valid.
-	*
-	* @param {String} type
-	* @return {Boolean}
-	* @private
-	*/
-	var Negotiator = require_negotiator();
-	var mime = require_mime_types();
-	module.exports = Accepts;
-	function Accepts(req) {
-		if (!(this instanceof Accepts)) return new Accepts(req);
-		this.headers = req.headers;
-		this.negotiator = new Negotiator(req);
-	}
 	Accepts.prototype.type = Accepts.prototype.types = function(types_) {
 		var types = types_;
 		if (types && !Array.isArray(types)) {
@@ -25986,6 +25967,18 @@ var require_accepts = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		var first = this.negotiator.mediaTypes(mimes.filter(validMime))[0];
 		return first ? types[mimes.indexOf(first)] : false;
 	};
+	/**
+	* Return accepted encodings or best fit based on `encodings`.
+	*
+	* Given `Accept-Encoding: gzip, deflate`
+	* an array sorted by quality is returned:
+	*
+	*     ['gzip', 'deflate']
+	*
+	* @param {String|Array} encodings...
+	* @return {String|Array}
+	* @public
+	*/
 	Accepts.prototype.encoding = Accepts.prototype.encodings = function(encodings_) {
 		var encodings = encodings_;
 		if (encodings && !Array.isArray(encodings)) {
@@ -25995,6 +25988,18 @@ var require_accepts = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		if (!encodings || encodings.length === 0) return this.negotiator.encodings();
 		return this.negotiator.encodings(encodings)[0] || false;
 	};
+	/**
+	* Return accepted charsets or best fit based on `charsets`.
+	*
+	* Given `Accept-Charset: utf-8, iso-8859-1;q=0.2, utf-7;q=0.5`
+	* an array sorted by quality is returned:
+	*
+	*     ['utf-8', 'utf-7', 'iso-8859-1']
+	*
+	* @param {String|Array} charsets...
+	* @return {String|Array}
+	* @public
+	*/
 	Accepts.prototype.charset = Accepts.prototype.charsets = function(charsets_) {
 		var charsets = charsets_;
 		if (charsets && !Array.isArray(charsets)) {
@@ -26004,6 +26009,18 @@ var require_accepts = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		if (!charsets || charsets.length === 0) return this.negotiator.charsets();
 		return this.negotiator.charsets(charsets)[0] || false;
 	};
+	/**
+	* Return accepted languages or best fit based on `langs`.
+	*
+	* Given `Accept-Language: en;q=0.8, es, pt`
+	* an array sorted by quality is returned:
+	*
+	*     ['es', 'pt', 'en']
+	*
+	* @param {String|Array} langs...
+	* @return {Array|String}
+	* @public
+	*/
 	Accepts.prototype.lang = Accepts.prototype.langs = Accepts.prototype.language = Accepts.prototype.languages = function(languages_) {
 		var languages = languages_;
 		if (languages && !Array.isArray(languages)) {
@@ -26013,9 +26030,23 @@ var require_accepts = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		if (!languages || languages.length === 0) return this.negotiator.languages();
 		return this.negotiator.languages(languages)[0] || false;
 	};
+	/**
+	* Convert extnames to mime.
+	*
+	* @param {String} type
+	* @return {String}
+	* @private
+	*/
 	function extToMime(type) {
 		return type.indexOf("/") === -1 ? mime.lookup(type) : type;
 	}
+	/**
+	* Check if mime is valid.
+	*
+	* @param {String} type
+	* @return {Boolean}
+	* @private
+	*/
 	function validMime(type) {
 		return typeof type === "string";
 	}
@@ -26033,10 +26064,12 @@ var require_fresh = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* RegExp to check for no-cache token in Cache-Control.
 	* @private
 	*/
+	var CACHE_CONTROL_NO_CACHE_REGEXP = /(?:^|,)\s*?no-cache\s*?(?:,|$)/;
 	/**
 	* Module exports.
 	* @public
 	*/
+	module.exports = fresh;
 	/**
 	* Check freshness of the response using request and response headers.
 	*
@@ -26045,21 +26078,6 @@ var require_fresh = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @return {Boolean}
 	* @public
 	*/
-	/**
-	* Parse an HTTP Date into a number.
-	*
-	* @param {string} date
-	* @private
-	*/
-	// istanbul ignore next: guard against date.js Date.parse patching
-	/**
-	* Parse a HTTP token list.
-	*
-	* @param {string} str
-	* @private
-	*/
-	var CACHE_CONTROL_NO_CACHE_REGEXP = /(?:^|,)\s*?no-cache\s*?(?:,|$)/;
-	module.exports = fresh;
 	function fresh(reqHeaders, resHeaders) {
 		var modifiedSince = reqHeaders["if-modified-since"];
 		var noneMatch = reqHeaders["if-none-match"];
@@ -26083,10 +26101,23 @@ var require_fresh = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		}
 		return true;
 	}
+	/**
+	* Parse an HTTP Date into a number.
+	*
+	* @param {string} date
+	* @private
+	*/
 	function parseHttpDate(date) {
 		var timestamp = date && Date.parse(date);
+		// istanbul ignore next: guard against date.js Date.parse patching
 		return typeof timestamp === "number" ? timestamp : NaN;
 	}
+	/**
+	* Parse a HTTP token list.
+	*
+	* @param {string} str
+	* @private
+	*/
 	function parseTokenList(str) {
 		var end = 0;
 		var list = [];
@@ -26118,6 +26149,7 @@ var require_range_parser = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* Module exports.
 	* @public
 	*/
+	module.exports = rangeParser;
 	/**
 	* Parse "Range" header `str` relative to the given file `size`.
 	*
@@ -26127,31 +26159,6 @@ var require_range_parser = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @return {Array}
 	* @public
 	*/
-	/**
-	* Parse string to integer.
-	* @private
-	*/
-	/**
-	* Combine overlapping & adjacent ranges.
-	* @private
-	*/
-	/**
-	* Map function to add index value to ranges.
-	* @private
-	*/
-	/**
-	* Map function to remove index value from ranges.
-	* @private
-	*/
-	/**
-	* Sort function to sort ranges by index.
-	* @private
-	*/
-	/**
-	* Sort function to sort ranges by start position.
-	* @private
-	*/
-	module.exports = rangeParser;
 	function rangeParser(size, str, options) {
 		if (typeof str !== "string") throw new TypeError("argument str must be a string");
 		var index = str.indexOf("=");
@@ -26181,10 +26188,18 @@ var require_range_parser = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		if (ranges.length < 1) return -1;
 		return options && options.combine ? combineRanges(ranges) : ranges;
 	}
+	/**
+	* Parse string to integer.
+	* @private
+	*/
 	function parsePos(str) {
 		if (/^\d+$/.test(str)) return Number(str);
 		return NaN;
 	}
+	/**
+	* Combine overlapping & adjacent ranges.
+	* @private
+	*/
 	function combineRanges(ranges) {
 		var ordered = ranges.map(mapWithIndex).sort(sortByRangeStart);
 		for (var j = 0, i = 1; i < ordered.length; i++) {
@@ -26201,6 +26216,10 @@ var require_range_parser = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		combined.type = ranges.type;
 		return combined;
 	}
+	/**
+	* Map function to add index value to ranges.
+	* @private
+	*/
 	function mapWithIndex(range, index) {
 		return {
 			start: range.start,
@@ -26208,15 +26227,27 @@ var require_range_parser = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			index
 		};
 	}
+	/**
+	* Map function to remove index value from ranges.
+	* @private
+	*/
 	function mapWithoutIndex(range) {
 		return {
 			start: range.start,
 			end: range.end
 		};
 	}
+	/**
+	* Sort function to sort ranges by index.
+	* @private
+	*/
 	function sortByRangeIndex(a, b) {
 		return a.index - b.index;
 	}
+	/**
+	* Sort function to sort ranges by start position.
+	* @private
+	*/
 	function sortByRangeStart(a, b) {
 		return a.start - b.start;
 	}
@@ -26645,16 +26676,23 @@ var require_dist$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	* Copyright(c) 2014-2017 Douglas Christopher Wilson
 	* MIT Licensed
 	*/
+	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.create = create;
 	exports.parse = parse;
 	exports.decodeExtended = decodeExtended;
 	exports.format = format;
 	exports.encodeExtended = encodeExtended;
-	const NullObject = (() => {
+	/**
+	* Null object perf optimization. Faster than `Object.create(null)` and `{ __proto__: null }`.
+	*/
+	const NullObject = /* @__PURE__ */ (() => {
 		const C = function() {};
 		C.prototype = Object.create(null);
 		return C;
 	})();
+	/**
+	* Create an attachment Content-Disposition header.
+	*/
 	function create(filename, options) {
 		return format({
 			type: options?.type || "attachment",
@@ -26668,6 +26706,9 @@ var require_dist$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	const DQUOTE = 34;
 	const BSLASH = 92;
 	const ASTERISK = 42;
+	/**
+	* Parse Content-Disposition header string.
+	*/
 	function parse(header, options) {
 		const len = header.length;
 		const multipart = options?.multipart === true;
@@ -26758,13 +26799,51 @@ var require_dist$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 			parameters
 		};
 	}
+	/**
+	* RegExp to match non attr-char, *after* encodeURIComponent (i.e. not including "%")
+	*/
 	const ENCODE_URL_ATTR_CHAR_REGEXP = /[\x00-\x20"'()*,/:;<=>?@[\\\]{}\x7f]/g;
+	/**
+	* RegExp to match non-US-ASCII characters.
+	*/
 	const NON_ASCII_REGEXP = /[^\x20-\x7e]/g;
+	/**
+	* RegExp to match chars that must be quoted-pair in RFC 2616
+	*/
 	const QUOTE_REGEXP = /[\\"]/g;
+	/**
+	* Match chars that can't be used in the filename for compatibility.
+	*/
 	const INVALID_FILENAME_REGEXP = /%[0-9A-Fa-f]{2}/;
+	/**
+	* RegExp for various RFC 2616 grammar
+	*
+	* parameter     = token "=" ( token | quoted-string )
+	* token         = 1*<any CHAR except CTLs or separators>
+	* separators    = "(" | ")" | "<" | ">" | "@"
+	*               | "," | ";" | ":" | "\" | <">
+	*               | "/" | "[" | "]" | "?" | "="
+	*               | "{" | "}" | SP | HT
+	* quoted-string = ( <"> *(qdtext | quoted-pair ) <"> )
+	* qdtext        = <any TEXT except <">>
+	* quoted-pair   = "\" CHAR
+	* CHAR          = <any US-ASCII character (octets 0 - 127)>
+	* TEXT          = <any OCTET except CTLs, but including LWS>
+	* LWS           = [CRLF] 1*( SP | HT )
+	* CRLF          = CR LF
+	* CR            = <US-ASCII CR, carriage return (13)>
+	* LF            = <US-ASCII LF, linefeed (10)>
+	* SP            = <US-ASCII SP, space (32)>
+	* HT            = <US-ASCII HT, horizontal-tab (9)>
+	* CTL           = <any US-ASCII control character (octets 0 - 31) and DEL (127)>
+	* OCTET         = <any 8-bit sequence of data>
+	*/
 	const TEXT_REGEXP = /^[\x20-\x7e\x80-\xff]*$/;
 	const ASCII_TEXT_REGEXP = /^[\x20-\x7e]*$/;
 	const TOKEN_REGEXP = /^[!#$%&'*+.0-9A-Z^_`a-z|~-]+$/;
+	/**
+	* Create parameters object from filename and fallback.
+	*/
 	function createParameters(filename, fallback = true) {
 		if (filename === void 0) return;
 		if (typeof fallback === "string") {
@@ -26782,6 +26861,9 @@ var require_dist$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 			"filename*": encodeExtended(filename)
 		};
 	}
+	/**
+	* Decode a RFC 8187 field value (gracefully).
+	*/
 	function decodeExtended(str) {
 		const charsetEnd = str.indexOf("'");
 		if (charsetEnd <= 0) return;
@@ -26795,6 +26877,9 @@ var require_dist$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 			case "utf8": return tryDecodeURIComponent(encoded);
 		}
 	}
+	/**
+	* Decode URI component but return `undefined` on error.
+	*/
 	function tryDecodeURIComponent(str) {
 		try {
 			return decodeURIComponent(str);
@@ -26802,6 +26887,9 @@ var require_dist$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 			return;
 		}
 	}
+	/**
+	* Parse a token starting at the provided index.
+	*/
 	function parseToken(str, index, len) {
 		while (index < len) {
 			if (str.charCodeAt(index) === SEMI) break;
@@ -26809,6 +26897,9 @@ var require_dist$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 		return index;
 	}
+	/**
+	* Skip RFC 2616 linear whitespace (space / tab).
+	*/
 	function skipOWS(str, index, len) {
 		while (index < len) {
 			const char = str.charCodeAt(index);
@@ -26817,6 +26908,9 @@ var require_dist$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 		return index;
 	}
+	/**
+	* Skip RFC 2616 linear whitespace (space / tab) from the end of a string.
+	*/
 	function trailingOWS(str, start, end) {
 		while (end > start) {
 			const char = str.charCodeAt(end - 1);
@@ -26825,6 +26919,9 @@ var require_dist$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 		return end;
 	}
+	/**
+	* Format object to Content-Disposition header.
+	*/
 	function format(obj, options) {
 		const { type, parameters } = obj;
 		const multipart = options?.multipart === true;
@@ -26851,30 +26948,56 @@ var require_dist$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 		return result;
 	}
+	/**
+	* Get US-ASCII version of string.
+	*/
 	function getAscii(val) {
 		return val.replace(NON_ASCII_REGEXP, "?");
 	}
+	/**
+	* Percent encode a single character.
+	*/
 	function pencode(char) {
 		return "%" + char.charCodeAt(0).toString(16).toUpperCase();
 	}
+	/**
+	* Quote a string for HTTP.
+	*/
 	function qstring(str) {
 		return "\"" + str.replace(QUOTE_REGEXP, "\\$&") + "\"";
 	}
+	/**
+	* Quote a string for multipart/form-data.
+	*
+	* @see https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#multipart-form-data
+	*/
 	function qmultipart(str) {
 		return "\"" + str.replace(/[\n\r"]/g, multipartEscape) + "\"";
 	}
+	/**
+	* Escape a multipart/form-data string character.
+	*/
 	function multipartEscape(char) {
 		if (char === "\n") return "%0A";
 		if (char === "\r") return "%0D";
 		return "%22";
 	}
+	/**
+	* Encode a Unicode string for HTTP (RFC 8187).
+	*/
 	function encodeExtended(str) {
 		return "UTF-8''" + encodeURIComponent(str).replace(ENCODE_URL_ATTR_CHAR_REGEXP, pencode);
 	}
+	/**
+	* Check if a character is a hex digit [0-9A-Fa-f]
+	*/
 	function isHexDigit(char) {
 		const code = char.charCodeAt(0);
 		return code >= 48 && code <= 57 || code >= 65 && code <= 70 || code >= 97 && code <= 102;
 	}
+	/**
+	* Decode hex escapes in a string (e.g., %20 -> space)
+	*/
 	function decodeHexEscapes(str) {
 		const firstEscape = str.indexOf("%");
 		if (firstEscape === -1) return str;
@@ -26935,10 +27058,14 @@ var require_cookie = /* @__PURE__ */ __commonJSMin(((exports) => {
 	* Module exports.
 	* @public
 	*/
+	exports.parse = parse;
+	exports.serialize = serialize;
 	/**
 	* Module variables.
 	* @private
 	*/
+	var __toString = Object.prototype.toString;
+	var __hasOwnProperty = Object.prototype.hasOwnProperty;
 	/**
 	* RegExp to match cookie-name in RFC 6265 sec 4.1.1
 	* This refers out to the obsoleted definition of token in RFC 2616 sec 2.2
@@ -26950,6 +27077,7 @@ var require_cookie = /* @__PURE__ */ __commonJSMin(((exports) => {
 	*                     "*" / "+" / "-" / "." / "^" / "_" /
 	*                     "`" / "|" / "~" / DIGIT / ALPHA
 	*/
+	var cookieNameRegExp = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 	/**
 	* RegExp to match cookie-value in RFC 6265 sec 4.1.1
 	*
@@ -26959,6 +27087,7 @@ var require_cookie = /* @__PURE__ */ __commonJSMin(((exports) => {
 	*                     ; whitespace DQUOTE, comma, semicolon,
 	*                     ; and backslash
 	*/
+	var cookieValueRegExp = /^("?)[\u0021\u0023-\u002B\u002D-\u003A\u003C-\u005B\u005D-\u007E]*\1$/;
 	/**
 	* RegExp to match domain-value in RFC 6265 sec 4.1.1
 	*
@@ -26982,6 +27111,7 @@ var require_cookie = /* @__PURE__ */ __commonJSMin(((exports) => {
 	* character is not permitted, but a trailing %x2E ("."), if present, will
 	* cause the user agent to ignore the attribute.)
 	*/
+	var domainValueRegExp = /^([.]?[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)([.][a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/i;
 	/**
 	* RegExp to match path-value in RFC 6265 sec 4.1.1
 	*
@@ -26989,6 +27119,7 @@ var require_cookie = /* @__PURE__ */ __commonJSMin(((exports) => {
 	* CHAR              = %x01-7F
 	*                     ; defined in RFC 5234 appendix B.1
 	*/
+	var pathValueRegExp = /^[\u0020-\u003A\u003D-\u007E]*$/;
 	/**
 	* Parse a cookie header.
 	*
@@ -27000,48 +27131,6 @@ var require_cookie = /* @__PURE__ */ __commonJSMin(((exports) => {
 	* @return {object}
 	* @public
 	*/
-	/**
-	* Serialize data into a cookie header.
-	*
-	* Serialize a name value pair into a cookie string suitable for
-	* http headers. An optional options object specifies cookie parameters.
-	*
-	* serialize('foo', 'bar', { httpOnly: true })
-	*   => "foo=bar; httpOnly"
-	*
-	* @param {string} name
-	* @param {string} val
-	* @param {object} [opt]
-	* @return {string}
-	* @public
-	*/
-	/**
-	* URL-decode string value. Optimized to skip native call when no %.
-	*
-	* @param {string} str
-	* @returns {string}
-	*/
-	/**
-	* Determine if value is a Date.
-	*
-	* @param {*} val
-	* @private
-	*/
-	/**
-	* Try decoding a string using a decoding function.
-	*
-	* @param {string} str
-	* @param {function} decode
-	* @private
-	*/
-	exports.parse = parse;
-	exports.serialize = serialize;
-	var __toString = Object.prototype.toString;
-	var __hasOwnProperty = Object.prototype.hasOwnProperty;
-	var cookieNameRegExp = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
-	var cookieValueRegExp = /^("?)[\u0021\u0023-\u002B\u002D-\u003A\u003C-\u005B\u005D-\u007E]*\1$/;
-	var domainValueRegExp = /^([.]?[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)([.][a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/i;
-	var pathValueRegExp = /^[\u0020-\u003A\u003D-\u007E]*$/;
 	function parse(str, opt) {
 		if (typeof str !== "string") throw new TypeError("argument str must be a string");
 		var obj = {};
@@ -27090,6 +27179,21 @@ var require_cookie = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 		return min;
 	}
+	/**
+	* Serialize data into a cookie header.
+	*
+	* Serialize a name value pair into a cookie string suitable for
+	* http headers. An optional options object specifies cookie parameters.
+	*
+	* serialize('foo', 'bar', { httpOnly: true })
+	*   => "foo=bar; httpOnly"
+	*
+	* @param {string} name
+	* @param {string} val
+	* @param {object} [opt]
+	* @return {string}
+	* @public
+	*/
 	function serialize(name, val, opt) {
 		var enc = opt && opt.encode || encodeURIComponent;
 		if (typeof enc !== "function") throw new TypeError("option encode is invalid");
@@ -27148,12 +27252,31 @@ var require_cookie = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 		return str;
 	}
+	/**
+	* URL-decode string value. Optimized to skip native call when no %.
+	*
+	* @param {string} str
+	* @returns {string}
+	*/
 	function decode(str) {
 		return str.indexOf("%") !== -1 ? decodeURIComponent(str) : str;
 	}
+	/**
+	* Determine if value is a Date.
+	*
+	* @param {*} val
+	* @private
+	*/
 	function isDate(val) {
 		return __toString.call(val) === "[object Date]";
 	}
+	/**
+	* Try decoding a string using a decoding function.
+	*
+	* @param {string} str
+	* @param {function} decode
+	* @private
+	*/
 	function tryDecode(str, decode) {
 		try {
 			return decode(str);
@@ -27175,248 +27298,6 @@ var require_send = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* Module dependencies.
 	* @private
 	*/
-	/**
-	* Path function references.
-	* @private
-	*/
-	/**
-	* Regular expression for identifying a bytes Range header.
-	* @private
-	*/
-	/**
-	* Maximum value allowed for the max age.
-	* @private
-	*/
-	/**
-	* Regular expression to match a path with a directory up component.
-	* @private
-	*/
-	/**
-	* Module exports.
-	* @public
-	*/
-	/**
-	* Return a `SendStream` for `req` and `path`.
-	*
-	* @param {object} req
-	* @param {string} path
-	* @param {object} [options]
-	* @return {SendStream}
-	* @public
-	*/
-	/**
-	* Initialize a `SendStream` with the given `path`.
-	*
-	* @param {Request} req
-	* @param {String} path
-	* @param {object} [options]
-	* @private
-	*/
-	/**
-	* Inherits from `Stream`.
-	*/
-	/**
-	* Emit error with `status`.
-	*
-	* @param {number} status
-	* @param {Error} [err]
-	* @private
-	*/
-	/**
-	* Check if the pathname ends with "/".
-	*
-	* @return {boolean}
-	* @private
-	*/
-	/**
-	* Check if this is a conditional GET request.
-	*
-	* @return {Boolean}
-	* @api private
-	*/
-	/**
-	* Check if the request preconditions failed.
-	*
-	* @return {boolean}
-	* @private
-	*/
-	/**
-	* Strip various content header fields for a change in entity.
-	*
-	* @private
-	*/
-	/**
-	* Respond with 304 not modified.
-	*
-	* @api private
-	*/
-	/**
-	* Raise error that headers already sent.
-	*
-	* @api private
-	*/
-	/**
-	* Check if the request is cacheable, aka
-	* responded with 2xx or 304 (see RFC 2616 section 14.2{5,6}).
-	*
-	* @return {Boolean}
-	* @api private
-	*/
-	/**
-	* Handle stat() error.
-	*
-	* @param {Error} error
-	* @private
-	*/
-	/**
-	* Check if the cache is fresh.
-	*
-	* @return {Boolean}
-	* @api private
-	*/
-	/**
-	* Check if the range is fresh.
-	*
-	* @return {Boolean}
-	* @api private
-	*/
-	/**
-	* Redirect to path.
-	*
-	* @param {string} path
-	* @private
-	*/
-	/**
-	* Pipe to `res.
-	*
-	* @param {Stream} res
-	* @return {Stream} res
-	* @api public
-	*/
-	/**
-	* Transfer `path`.
-	*
-	* @param {String} path
-	* @api public
-	*/
-	/**
-	* Transfer file for `path`.
-	*
-	* @param {String} path
-	* @api private
-	*/
-	/**
-	* Transfer index for `path`.
-	*
-	* @param {String} path
-	* @api private
-	*/
-	/**
-	* Stream `path` to the response.
-	*
-	* @param {String} path
-	* @param {Object} options
-	* @api private
-	*/
-	/**
-	* Set content-type based on `path`
-	* if it hasn't been explicitly set.
-	*
-	* @param {String} path
-	* @api private
-	*/
-	/**
-	* Set response header fields, most
-	* fields may be pre-defined.
-	*
-	* @param {String} path
-	* @param {Object} stat
-	* @api private
-	*/
-	/**
-	* Clear all headers from a response.
-	*
-	* @param {object} res
-	* @private
-	*/
-	/**
-	* Collapse all leading slashes into a single slash
-	*
-	* @param {string} str
-	* @private
-	*/
-	/**
-	* Determine if path parts contain a dotfile.
-	*
-	* @api private
-	*/
-	/**
-	* Create a Content-Range header.
-	*
-	* @param {string} type
-	* @param {number} size
-	* @param {array} [range]
-	*/
-	/**
-	* Create a minimal HTML document.
-	*
-	* @param {string} title
-	* @param {string} body
-	* @private
-	*/
-	/**
-	* Create a HttpError object from simple arguments.
-	*
-	* @param {number} status
-	* @param {Error|object} err
-	* @private
-	*/
-	/**
-	* decodeURIComponent.
-	*
-	* Allows V8 to only deoptimize this fn instead of all
-	* of send().
-	*
-	* @param {String} path
-	* @api private
-	*/
-	/**
-	* Determine if emitter has listeners of a given type.
-	*
-	* The way to do this check is done three different ways in Node.js >= 0.10
-	* so this consolidates them into a minimal set using instance methods.
-	*
-	* @param {EventEmitter} emitter
-	* @param {string} type
-	* @returns {boolean}
-	* @private
-	*/
-	/**
-	* Normalize the index option into an array.
-	*
-	* @param {boolean|string|array} val
-	* @param {string} name
-	* @private
-	*/
-	/**
-	* Parse an HTTP Date into a number.
-	*
-	* @param {string} date
-	* @private
-	*/
-	/**
-	* Parse a HTTP token list.
-	*
-	* @param {string} str
-	* @private
-	*/
-	/**
-	* Set an object of headers on a response.
-	*
-	* @param {object} res
-	* @param {object} headers
-	* @private
-	*/
 	var createError = require_http_errors();
 	var debug = require_src()("send");
 	var encodeUrl = require_encodeurl();
@@ -27432,18 +27313,55 @@ var require_send = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	var statuses = require_statuses();
 	var Stream = __require("stream");
 	var util = __require("util");
+	/**
+	* Path function references.
+	* @private
+	*/
 	var extname = path.extname;
 	var join = path.join;
 	var normalize = path.normalize;
 	var resolve = path.resolve;
 	var sep = path.sep;
+	/**
+	* Regular expression for identifying a bytes Range header.
+	* @private
+	*/
 	var BYTES_RANGE_REGEXP = /^ *bytes=/;
+	/**
+	* Maximum value allowed for the max age.
+	* @private
+	*/
 	var MAX_MAXAGE = 31536e6;
+	/**
+	* Regular expression to match a path with a directory up component.
+	* @private
+	*/
 	var UP_PATH_REGEXP = /(?:^|[\\/])\.\.(?:[\\/]|$)/;
+	/**
+	* Module exports.
+	* @public
+	*/
 	module.exports = send;
+	/**
+	* Return a `SendStream` for `req` and `path`.
+	*
+	* @param {object} req
+	* @param {string} path
+	* @param {object} [options]
+	* @return {SendStream}
+	* @public
+	*/
 	function send(req, path, options) {
 		return new SendStream(req, path, options);
 	}
+	/**
+	* Initialize a `SendStream` with the given `path`.
+	*
+	* @param {Request} req
+	* @param {String} path
+	* @param {object} [options]
+	* @private
+	*/
 	function SendStream(req, path, options) {
 		Stream.call(this);
 		var opts = options || {};
@@ -27464,7 +27382,17 @@ var require_send = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		this._maxage = !isNaN(this._maxage) ? Math.min(Math.max(0, this._maxage), MAX_MAXAGE) : 0;
 		this._root = opts.root ? resolve(opts.root) : null;
 	}
+	/**
+	* Inherits from `Stream`.
+	*/
 	util.inherits(SendStream, Stream);
+	/**
+	* Emit error with `status`.
+	*
+	* @param {number} status
+	* @param {Error} [err]
+	* @private
+	*/
 	SendStream.prototype.error = function error(status, err) {
 		if (hasListeners(this, "error")) return this.emit("error", createHttpError(status, err));
 		var res = this.res;
@@ -27478,12 +27406,30 @@ var require_send = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		res.setHeader("X-Content-Type-Options", "nosniff");
 		res.end(doc);
 	};
+	/**
+	* Check if the pathname ends with "/".
+	*
+	* @return {boolean}
+	* @private
+	*/
 	SendStream.prototype.hasTrailingSlash = function hasTrailingSlash() {
 		return this.path[this.path.length - 1] === "/";
 	};
+	/**
+	* Check if this is a conditional GET request.
+	*
+	* @return {Boolean}
+	* @api private
+	*/
 	SendStream.prototype.isConditionalGET = function isConditionalGET() {
 		return this.req.headers["if-match"] || this.req.headers["if-unmodified-since"] || this.req.headers["if-none-match"] || this.req.headers["if-modified-since"];
 	};
+	/**
+	* Check if the request preconditions failed.
+	*
+	* @return {boolean}
+	* @private
+	*/
 	SendStream.prototype.isPreconditionFailure = function isPreconditionFailure() {
 		var req = this.req;
 		var res = this.res;
@@ -27501,6 +27447,11 @@ var require_send = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		}
 		return false;
 	};
+	/**
+	* Strip various content header fields for a change in entity.
+	*
+	* @private
+	*/
 	SendStream.prototype.removeContentHeaderFields = function removeContentHeaderFields() {
 		var res = this.res;
 		res.removeHeader("Content-Encoding");
@@ -27509,6 +27460,11 @@ var require_send = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		res.removeHeader("Content-Range");
 		res.removeHeader("Content-Type");
 	};
+	/**
+	* Respond with 304 not modified.
+	*
+	* @api private
+	*/
 	SendStream.prototype.notModified = function notModified() {
 		var res = this.res;
 		debug("not modified");
@@ -27516,15 +27472,33 @@ var require_send = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		res.statusCode = 304;
 		res.end();
 	};
+	/**
+	* Raise error that headers already sent.
+	*
+	* @api private
+	*/
 	SendStream.prototype.headersAlreadySent = function headersAlreadySent() {
 		var err = /* @__PURE__ */ new Error("Can't set headers after they are sent.");
 		debug("headers already sent");
 		this.error(500, err);
 	};
+	/**
+	* Check if the request is cacheable, aka
+	* responded with 2xx or 304 (see RFC 2616 section 14.2{5,6}).
+	*
+	* @return {Boolean}
+	* @api private
+	*/
 	SendStream.prototype.isCachable = function isCachable() {
 		var statusCode = this.res.statusCode;
 		return statusCode >= 200 && statusCode < 300 || statusCode === 304;
 	};
+	/**
+	* Handle stat() error.
+	*
+	* @param {Error} error
+	* @private
+	*/
 	SendStream.prototype.onStatError = function onStatError(error) {
 		switch (error.code) {
 			case "ENAMETOOLONG":
@@ -27535,12 +27509,24 @@ var require_send = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			default: this.error(500, error);
 		}
 	};
+	/**
+	* Check if the cache is fresh.
+	*
+	* @return {Boolean}
+	* @api private
+	*/
 	SendStream.prototype.isFresh = function isFresh() {
 		return fresh(this.req.headers, {
 			etag: this.res.getHeader("ETag"),
 			"last-modified": this.res.getHeader("Last-Modified")
 		});
 	};
+	/**
+	* Check if the range is fresh.
+	*
+	* @return {Boolean}
+	* @api private
+	*/
 	SendStream.prototype.isRangeFresh = function isRangeFresh() {
 		var ifRange = this.req.headers["if-range"];
 		if (!ifRange) return true;
@@ -27550,6 +27536,12 @@ var require_send = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		}
 		return parseHttpDate(this.res.getHeader("Last-Modified")) <= parseHttpDate(ifRange);
 	};
+	/**
+	* Redirect to path.
+	*
+	* @param {string} path
+	* @private
+	*/
 	SendStream.prototype.redirect = function redirect(path) {
 		var res = this.res;
 		if (hasListeners(this, "directory")) {
@@ -27570,6 +27562,13 @@ var require_send = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		res.setHeader("Location", loc);
 		res.end(doc);
 	};
+	/**
+	* Pipe to `res.
+	*
+	* @param {Stream} res
+	* @return {Stream} res
+	* @api public
+	*/
 	SendStream.prototype.pipe = function pipe(res) {
 		var root = this._root;
 		this.res = res;
@@ -27620,6 +27619,12 @@ var require_send = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		this.sendFile(path);
 		return res;
 	};
+	/**
+	* Transfer `path`.
+	*
+	* @param {String} path
+	* @api public
+	*/
 	SendStream.prototype.send = function send(path, stat) {
 		var len = stat.size;
 		var options = this.options;
@@ -27679,6 +27684,12 @@ var require_send = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		}
 		this.stream(path, opts);
 	};
+	/**
+	* Transfer file for `path`.
+	*
+	* @param {String} path
+	* @api private
+	*/
 	SendStream.prototype.sendFile = function sendFile(path) {
 		var i = 0;
 		var self = this;
@@ -27704,6 +27715,12 @@ var require_send = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			});
 		}
 	};
+	/**
+	* Transfer index for `path`.
+	*
+	* @param {String} path
+	* @api private
+	*/
 	SendStream.prototype.sendIndex = function sendIndex(path) {
 		var i = -1;
 		var self = this;
@@ -27723,6 +27740,13 @@ var require_send = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		}
 		next();
 	};
+	/**
+	* Stream `path` to the response.
+	*
+	* @param {String} path
+	* @param {Object} options
+	* @api private
+	*/
 	SendStream.prototype.stream = function stream(path, options) {
 		var self = this;
 		var res = this.res;
@@ -27741,6 +27765,13 @@ var require_send = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			self.emit("end");
 		});
 	};
+	/**
+	* Set content-type based on `path`
+	* if it hasn't been explicitly set.
+	*
+	* @param {String} path
+	* @api private
+	*/
 	SendStream.prototype.type = function type(path) {
 		var res = this.res;
 		if (res.getHeader("Content-Type")) return;
@@ -27749,6 +27780,14 @@ var require_send = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		debug("content-type %s", type);
 		res.setHeader("Content-Type", type);
 	};
+	/**
+	* Set response header fields, most
+	* fields may be pre-defined.
+	*
+	* @param {String} path
+	* @param {Object} stat
+	* @api private
+	*/
 	SendStream.prototype.setHeader = function setHeader(path, stat) {
 		var res = this.res;
 		this.emit("headers", res, path, stat);
@@ -27773,13 +27812,30 @@ var require_send = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			res.setHeader("ETag", val);
 		}
 	};
+	/**
+	* Clear all headers from a response.
+	*
+	* @param {object} res
+	* @private
+	*/
 	function clearHeaders(res) {
 		for (const header of res.getHeaderNames()) res.removeHeader(header);
 	}
+	/**
+	* Collapse all leading slashes into a single slash
+	*
+	* @param {string} str
+	* @private
+	*/
 	function collapseLeadingSlashes(str) {
 		for (var i = 0; i < str.length; i++) if (str[i] !== "/") break;
 		return i > 1 ? "/" + str.substr(i) : str;
 	}
+	/**
+	* Determine if path parts contain a dotfile.
+	*
+	* @api private
+	*/
 	function containsDotFile(parts) {
 		for (var i = 0; i < parts.length; i++) {
 			var part = parts[i];
@@ -27787,16 +27843,46 @@ var require_send = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		}
 		return false;
 	}
+	/**
+	* Create a Content-Range header.
+	*
+	* @param {string} type
+	* @param {number} size
+	* @param {array} [range]
+	*/
 	function contentRange(type, size, range) {
 		return type + " " + (range ? range.start + "-" + range.end : "*") + "/" + size;
 	}
+	/**
+	* Create a minimal HTML document.
+	*
+	* @param {string} title
+	* @param {string} body
+	* @private
+	*/
 	function createHtmlDocument(title, body) {
 		return "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>" + title + "</title>\n</head>\n<body>\n<pre>" + body + "</pre>\n</body>\n</html>\n";
 	}
+	/**
+	* Create a HttpError object from simple arguments.
+	*
+	* @param {number} status
+	* @param {Error|object} err
+	* @private
+	*/
 	function createHttpError(status, err) {
 		if (!err) return createError(status);
 		return err instanceof Error ? createError(status, err, { expose: false }) : createError(status, err);
 	}
+	/**
+	* decodeURIComponent.
+	*
+	* Allows V8 to only deoptimize this fn instead of all
+	* of send().
+	*
+	* @param {String} path
+	* @api private
+	*/
 	function decode(path) {
 		try {
 			return decodeURIComponent(path);
@@ -27804,18 +27890,48 @@ var require_send = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			return -1;
 		}
 	}
+	/**
+	* Determine if emitter has listeners of a given type.
+	*
+	* The way to do this check is done three different ways in Node.js >= 0.10
+	* so this consolidates them into a minimal set using instance methods.
+	*
+	* @param {EventEmitter} emitter
+	* @param {string} type
+	* @returns {boolean}
+	* @private
+	*/
 	function hasListeners(emitter, type) {
 		return (typeof emitter.listenerCount !== "function" ? emitter.listeners(type).length : emitter.listenerCount(type)) > 0;
 	}
+	/**
+	* Normalize the index option into an array.
+	*
+	* @param {boolean|string|array} val
+	* @param {string} name
+	* @private
+	*/
 	function normalizeList(val, name) {
 		var list = [].concat(val || []);
 		for (var i = 0; i < list.length; i++) if (typeof list[i] !== "string") throw new TypeError(name + " must be array of strings or false");
 		return list;
 	}
+	/**
+	* Parse an HTTP Date into a number.
+	*
+	* @param {string} date
+	* @private
+	*/
 	function parseHttpDate(date) {
 		var timestamp = date && Date.parse(date);
 		return typeof timestamp === "number" ? timestamp : NaN;
 	}
+	/**
+	* Parse a HTTP token list.
+	*
+	* @param {string} str
+	* @private
+	*/
 	function parseTokenList(str) {
 		var end = 0;
 		var list = [];
@@ -27833,6 +27949,13 @@ var require_send = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		if (start !== end) list.push(str.substring(start, end));
 		return list;
 	}
+	/**
+	* Set an object of headers on a response.
+	*
+	* @param {object} res
+	* @param {object} headers
+	* @private
+	*/
 	function setHeaders(res, headers) {
 		var keys = Object.keys(headers);
 		for (var i = 0; i < keys.length; i++) {
@@ -27852,6 +27975,8 @@ var require_vary = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	/**
 	* Module exports.
 	*/
+	module.exports = vary;
+	module.exports.append = append;
 	/**
 	* RegExp to match field-name in RFC 7230 sec 3.2
 	*
@@ -27862,6 +27987,7 @@ var require_vary = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	*               / DIGIT / ALPHA
 	*               ; any VCHAR, except delimiters
 	*/
+	var FIELD_NAME_REGEXP = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 	/**
 	* Append a field to a vary header.
 	*
@@ -27870,23 +27996,6 @@ var require_vary = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* @return {String}
 	* @public
 	*/
-	/**
-	* Parse a vary header into an array.
-	*
-	* @param {String} header
-	* @return {Array}
-	* @private
-	*/
-	/**
-	* Mark that a request is varied on a header field.
-	*
-	* @param {Object} res
-	* @param {String|Array} field
-	* @public
-	*/
-	module.exports = vary;
-	module.exports.append = append;
-	var FIELD_NAME_REGEXP = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 	function append(header, field) {
 		if (typeof header !== "string") throw new TypeError("header argument is required");
 		if (!field) throw new TypeError("field argument is required");
@@ -27905,6 +28014,13 @@ var require_vary = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		}
 		return val;
 	}
+	/**
+	* Parse a vary header into an array.
+	*
+	* @param {String} header
+	* @return {Array}
+	* @private
+	*/
 	function parse(header) {
 		var end = 0;
 		var list = [];
@@ -27922,6 +28038,13 @@ var require_vary = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 		list.push(header.substring(start, end));
 		return list;
 	}
+	/**
+	* Mark that a request is varied on a header field.
+	*
+	* @param {Object} res
+	* @param {String|Array} field
+	* @public
+	*/
 	function vary(res, field) {
 		if (!res || !res.getHeader || !res.setHeader) throw new TypeError("res argument is required");
 		var val = res.getHeader("Vary") || "";
@@ -28688,42 +28811,23 @@ var require_serve_static = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 	* Module dependencies.
 	* @private
 	*/
-	/**
-	* Module exports.
-	* @public
-	*/
-	/**
-	* @param {string} root
-	* @param {object} [options]
-	* @return {function}
-	* @public
-	*/
-	/**
-	* Collapse all leading slashes into a single slash
-	* @private
-	*/
-	/**
-	* Create a minimal HTML document.
-	*
-	* @param {string} title
-	* @param {string} body
-	* @private
-	*/
-	/**
-	* Create a directory listener that just 404s.
-	* @private
-	*/
-	/**
-	* Create a directory listener that performs a redirect.
-	* @private
-	*/
 	var encodeUrl = require_encodeurl();
 	var escapeHtml = require_escape_html();
 	var parseUrl = require_parseurl();
 	var resolve = __require("path").resolve;
 	var send = require_send();
 	var url = __require("url");
+	/**
+	* Module exports.
+	* @public
+	*/
 	module.exports = serveStatic;
+	/**
+	* @param {string} root
+	* @param {object} [options]
+	* @return {function}
+	* @public
+	*/
 	function serveStatic(root, options) {
 		if (!root) throw new TypeError("root path required");
 		if (typeof root !== "string") throw new TypeError("root path must be a string");
@@ -28764,18 +28868,37 @@ var require_serve_static = /* @__PURE__ */ __commonJSMin(((exports, module) => {
 			stream.pipe(res);
 		};
 	}
+	/**
+	* Collapse all leading slashes into a single slash
+	* @private
+	*/
 	function collapseLeadingSlashes(str) {
 		for (var i = 0; i < str.length; i++) if (str.charCodeAt(i) !== 47) break;
 		return i > 1 ? "/" + str.substr(i) : str;
 	}
+	/**
+	* Create a minimal HTML document.
+	*
+	* @param {string} title
+	* @param {string} body
+	* @private
+	*/
 	function createHtmlDocument(title, body) {
 		return "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>" + title + "</title>\n</head>\n<body>\n<pre>" + body + "</pre>\n</body>\n</html>\n";
 	}
+	/**
+	* Create a directory listener that just 404s.
+	* @private
+	*/
 	function createNotFoundDirectoryListener() {
 		return function notFound() {
 			this.error(404);
 		};
 	}
+	/**
+	* Create a directory listener that performs a redirect.
+	* @private
+	*/
 	function createRedirectDirectoryListener() {
 		return function redirect(res) {
 			if (this.hasTrailingSlash()) {
@@ -39884,6 +40007,20 @@ async function initSupabaseTables(pool) {
     );
   `);
 	await pool.query(`
+    CREATE TABLE IF NOT EXISTS password_resets (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      email TEXT NOT NULL,
+      role TEXT NOT NULL,
+      token_hash TEXT NOT NULL,
+      otp_hash TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      used_at TEXT,
+      attempts INTEGER DEFAULT 0,
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    );
+  `);
+	await pool.query(`
     DO $$
     BEGIN
       IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_bookings_matched_car') THEN
@@ -39929,6 +40066,8 @@ async function initSupabaseTables(pool) {
     CREATE INDEX IF NOT EXISTS idx_bookings_status ON bookings(status);
     CREATE INDEX IF NOT EXISTS idx_vehicles_status ON vehicles(status);
     CREATE INDEX IF NOT EXISTS idx_maintenance_car_id ON maintenance_logs(car_id);
+    CREATE INDEX IF NOT EXISTS idx_password_resets_email_role ON password_resets(LOWER(email), role);
+    CREATE INDEX IF NOT EXISTS idx_password_resets_token_hash ON password_resets(token_hash);
   `);
 	if (sqlite) try {
 		if (!sqlite.prepare("PRAGMA table_info(vehicles)").all().some((c) => c.name === "price_per_month")) sqlite.exec("ALTER TABLE vehicles ADD COLUMN price_per_month REAL;");
@@ -40252,12 +40391,28 @@ function initSqliteTables() {
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
+    -- 8. Password Resets Table (Single-use hashed OTP & reset token store)
+    CREATE TABLE IF NOT EXISTS password_resets (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      email TEXT NOT NULL,
+      role TEXT NOT NULL,
+      token_hash TEXT NOT NULL,
+      otp_hash TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      used_at TEXT,
+      attempts INTEGER DEFAULT 0,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
     CREATE INDEX IF NOT EXISTS idx_bookings_customer_email ON bookings(customer_email);
     CREATE INDEX IF NOT EXISTS idx_bookings_user_id ON bookings(user_id);
     CREATE INDEX IF NOT EXISTS idx_bookings_matched_car ON bookings(matched_car_id);
     CREATE INDEX IF NOT EXISTS idx_bookings_status ON bookings(status);
     CREATE INDEX IF NOT EXISTS idx_vehicles_status ON vehicles(status);
     CREATE INDEX IF NOT EXISTS idx_maintenance_car_id ON maintenance_logs(car_id);
+    CREATE INDEX IF NOT EXISTS idx_password_resets_email_role ON password_resets(LOWER(email), role);
+    CREATE INDEX IF NOT EXISTS idx_password_resets_token_hash ON password_resets(token_hash);
   `);
 	if (!sqlite.prepare("PRAGMA table_info(vehicles)").all().some((c) => c.name === "price_per_month")) try {
 		sqlite.exec("ALTER TABLE vehicles ADD COLUMN price_per_month REAL;");
@@ -40833,11 +40988,15 @@ function seedVehicles() {
 }
 function seedUsers() {
 	if (!sqlite) return;
-	if (!sqlite.prepare("SELECT id FROM users WHERE role = 'admin' LIMIT 1").get()) sqlite.prepare(`
-      INSERT INTO users (
-        id, email, password_hash, name, phone, driver_license_num, driver_license_state, driver_license_expiry, role, vip_tier
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run("usr_admin", "admin@pitstopcarhire.com", bcryptjs_default.hashSync(process.env.ADMIN_PASSWORD || "0709", 10), "Fleet Operations Admin", "+1 (800) 555-0199", "ADM-9901-FL", "Florida", "12/2035", "admin", "VIP");
+	const insertStmt = sqlite.prepare(`
+    INSERT INTO users (
+      id, email, password_hash, name, phone, driver_license_num, driver_license_state, driver_license_expiry, role, vip_tier
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+	if (!sqlite.prepare("SELECT id FROM users WHERE role = 'admin' LIMIT 1").get()) insertStmt.run("usr_admin", "admin@pitstopcarhire.com", bcryptjs_default.hashSync(process.env.ADMIN_PASSWORD || "0709", 10), "Fleet Operations Admin", "+356 9982 7192", "ADM-9901-MT", "Malta", "12/2035", "admin", "VIP");
+	const primaryAdminEmail = (process.env.ADMIN_EMAIL || process.env.ADMIN_GMAIL || "pitstopcarhire@gmail.com").trim().toLowerCase();
+	const primaryAdminPassword = process.env.ADMIN_GMAIL_PASSWORD || "Pitstop_2026";
+	if (!sqlite.prepare("SELECT id FROM users WHERE LOWER(email) = ?").get(primaryAdminEmail)) insertStmt.run("usr_admin_pitstop", primaryAdminEmail, bcryptjs_default.hashSync(primaryAdminPassword, 10), "Pit Stop Operations Admin", "+356 9982 7192", "ADM-PS-2026", "Malta", "12/2035", "admin", "VIP");
 }
 function seedPromos() {
 	if (!sqlite) return;
@@ -54025,7 +54184,7 @@ const SYNTHETIC_EXACT_EMAILS = /* @__PURE__ */ new Set([
 	"admin@motorly.com",
 	"concierge@motorly.com"
 ]);
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_REGEX$1 = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 function parseEmailList(input) {
 	if (!input) return [];
 	const rawList = Array.isArray(input) ? input : String(input).split(/[,\n;]+/);
@@ -54034,7 +54193,7 @@ function parseEmailList(input) {
 	for (const item of rawList) {
 		const clean = String(item || "").trim();
 		const lower = clean.toLowerCase();
-		if (clean && EMAIL_REGEX.test(clean) && !seen.has(lower)) {
+		if (clean && EMAIL_REGEX$1.test(clean) && !seen.has(lower)) {
 			seen.add(lower);
 			result.push(clean);
 		}
@@ -54043,7 +54202,7 @@ function parseEmailList(input) {
 }
 function isSyntheticEmail(email) {
 	const lower = String(email || "").trim().toLowerCase();
-	if (!lower || !EMAIL_REGEX.test(lower)) return true;
+	if (!lower || !EMAIL_REGEX$1.test(lower)) return true;
 	if (SYNTHETIC_EXACT_EMAILS.has(lower)) return true;
 	const domain = lower.split("@")[1] || "";
 	return SYNTHETIC_DOMAINS.has(domain);
@@ -54136,7 +54295,7 @@ async function sendEmail(options) {
 		from: `"${cfg.fromName}" <${cfg.user}>`,
 		to: recipients.join(", "),
 		...ccList.length > 0 ? { cc: ccList.join(", ") } : {},
-		...options.replyTo && EMAIL_REGEX.test(options.replyTo.trim()) ? { replyTo: options.replyTo.trim() } : {},
+		...options.replyTo && EMAIL_REGEX$1.test(options.replyTo.trim()) ? { replyTo: options.replyTo.trim() } : {},
 		subject: options.subject,
 		text: options.text,
 		html: options.html
@@ -54850,6 +55009,82 @@ async function sendContactInquiryEmails(db, payload) {
 		})
 	};
 }
+async function sendPasswordResetEmail(db, params) {
+	const adminCfg = await getAdminNotificationConfig(db);
+	const displayName = params.name || (params.role === "admin" ? "Fleet Administrator" : "Valued Customer");
+	const isAdmin = params.role === "admin";
+	const subject = isAdmin ? `Pit Stop Car Hire – Admin Password Reset Code (${params.otpCode})` : `Pit Stop Car Hire – Password Reset Code (${params.otpCode})`;
+	const text = [
+		`Hello ${displayName},`,
+		"",
+		`We received a request to reset the ${isAdmin ? "Admin Console" : "Customer Portal"} password for ${params.email}.`,
+		"",
+		`Your 6-digit verification code: ${params.otpCode}`,
+		`Or reset directly using this link: ${params.resetUrl}`,
+		"",
+		`This code and link expire in ${params.expiresInMinutes} minutes.`,
+		"If you did not request a password reset, please ignore this email or contact support."
+	].join("\n");
+	return sendEmail({
+		to: params.email,
+		replyTo: adminCfg.primaryEmail,
+		subject,
+		text,
+		html: renderEmailShell({
+			badge: isAdmin ? "Admin Security • Password Reset" : "Account Security • Password Reset",
+			badgeColor: isAdmin ? "#DC2626" : "#F97316",
+			title: "Password Reset Request",
+			subtitle: `Use the 6-digit verification code below or click the button to reset your ${isAdmin ? "Admin Console" : "Pit Stop account"} password.`,
+			rows: [
+				{
+					label: "Account Email",
+					value: params.email
+				},
+				{
+					label: "Portal",
+					value: isAdmin ? "Fleet Operations Admin Console" : "Customer Portal"
+				},
+				{
+					label: "Verification Code",
+					value: params.otpCode
+				},
+				{
+					label: "Expires In",
+					value: `${params.expiresInMinutes} minutes`
+				}
+			],
+			note: `Verification Code: ${params.otpCode} — Enter this 6-digit code in the reset dialog, or click the button below. If you did not request this change, you can safely ignore this message.`,
+			ctaLabel: "Reset Password Now",
+			ctaUrl: params.resetUrl
+		})
+	});
+}
+async function sendPasswordChangedNotification(db, params) {
+	const adminCfg = await getAdminNotificationConfig(db);
+	const displayName = params.name || (params.role === "admin" ? "Fleet Administrator" : "Valued Customer");
+	const isAdmin = params.role === "admin";
+	const timestamp = (/* @__PURE__ */ new Date()).toISOString();
+	return sendEmail({
+		to: params.email,
+		replyTo: adminCfg.primaryEmail,
+		subject: isAdmin ? "Pit Stop Car Hire – Admin Password Updated" : "Pit Stop Car Hire – Your Password Was Changed",
+		text: `Hello ${displayName},\n\nThe ${isAdmin ? "Admin Console" : "Customer Portal"} password for ${params.email} was updated on ${timestamp}.\n\nIf you did not authorize this change, contact ${adminCfg.primaryEmail} or ${adminCfg.contactPhone} immediately.`,
+		html: renderEmailShell({
+			badge: "Security Notice",
+			badgeColor: "#16A34A",
+			title: "Password Successfully Updated",
+			subtitle: `Your ${isAdmin ? "Admin Console" : "Pit Stop account"} password has been reset.`,
+			rows: [{
+				label: "Account Email",
+				value: params.email
+			}, {
+				label: "Updated At",
+				value: timestamp
+			}],
+			note: "If you did not perform this password reset, secure your account immediately and contact Pit Stop Car Hire support."
+		})
+	});
+}
 //#endregion
 //#region server/index.ts
 try {
@@ -54969,6 +55204,25 @@ async function reconcileDatabaseInvariants() {
           )
       `).run().catch(() => {});
 		try {
+			const primaryAdminEmail = (process.env.ADMIN_EMAIL || process.env.ADMIN_GMAIL || "pitstopcarhire@gmail.com").trim().toLowerCase();
+			const primaryAdminInitialPassword = process.env.ADMIN_GMAIL_PASSWORD || "Pitstop_2026";
+			const existingPrimaryAdmin = await db.prepare("SELECT id, email, password_hash, role FROM users WHERE LOWER(email) = ?").get(primaryAdminEmail).catch(() => null);
+			if (!existingPrimaryAdmin) {
+				const hash = bcryptjs_default.hashSync(primaryAdminInitialPassword, 10);
+				await db.prepare(`
+            INSERT INTO users (
+              id, email, password_hash, name, phone, driver_license_num, driver_license_state, driver_license_expiry, role, vip_tier
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'admin', 'VIP')
+          `).run("usr_admin_pitstop", primaryAdminEmail, hash, "Pit Stop Operations Admin", "+356 9982 7192", "ADM-PS-2026", "Malta", "12/2035").catch(() => {});
+				console.log(`[DB Reconciliation] Provisioned primary admin account: ${primaryAdminEmail}`);
+			} else {
+				const isPlaceholderHash = !existingPrimaryAdmin.password_hash || existingPrimaryAdmin.password_hash === "google-oauth-managed" || (existingPrimaryAdmin.password_hash.startsWith("$2a$") || existingPrimaryAdmin.password_hash.startsWith("$2b$")) && bcryptjs_default.compareSync("google-oauth-managed", existingPrimaryAdmin.password_hash);
+				if (isPlaceholderHash || existingPrimaryAdmin.role !== "admin") {
+					const updatedHash = isPlaceholderHash ? bcryptjs_default.hashSync(primaryAdminInitialPassword, 10) : existingPrimaryAdmin.password_hash;
+					await db.prepare("UPDATE users SET password_hash = ?, role = 'admin', vip_tier = 'VIP' WHERE id = ?").run(updatedHash, existingPrimaryAdmin.id).catch(() => {});
+					console.log(`[DB Reconciliation] Initialized credentials for primary admin ${primaryAdminEmail}`);
+				}
+			}
 			const adminUsers = await db.prepare("SELECT id, email, password_hash FROM users WHERE role = 'admin'").all().catch(() => []);
 			for (const u of adminUsers) if (u.password_hash && !u.password_hash.startsWith("$2a$") && !u.password_hash.startsWith("$2b$")) {
 				const secureHash = bcryptjs_default.hashSync(u.password_hash, 10);
@@ -55476,14 +55730,61 @@ function safeJsonStringify(val, fallback = "[]") {
 	if (Array.isArray(val) || typeof val === "object" && val !== null) return JSON.stringify(val);
 	return fallback;
 }
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const LEGACY_PASSCODE_ADMIN_EMAILS = /* @__PURE__ */ new Set(["admin@pitstopcarhire.com", "admin@motorly.com"]);
+function getClientIp(req) {
+	return req.headers["x-forwarded-for"]?.split(",")[0]?.trim() || req.socket.remoteAddress || "127.0.0.1";
+}
+function sha256Hex(value) {
+	return crypto$1.createHash("sha256").update(value).digest("hex");
+}
+function safeHexEqual(a, b) {
+	if (!a || !b || a.length !== b.length) return false;
+	try {
+		return crypto$1.timingSafeEqual(Buffer.from(a, "hex"), Buffer.from(b, "hex"));
+	} catch {
+		return false;
+	}
+}
+async function verifyAndUpgradeUserPassword(password, userRow) {
+	if (!userRow || !userRow.password_hash) return false;
+	if (userRow.password_hash.startsWith("$2a$") || userRow.password_hash.startsWith("$2b$")) return bcryptjs_default.compare(password, userRow.password_hash);
+	if (password === userRow.password_hash) {
+		const upgradedHash = await bcryptjs_default.hash(password, 10);
+		await db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(upgradedHash, userRow.id).catch(() => {});
+		return true;
+	}
+	return false;
+}
+async function issueAdminAuthResponse(res, authenticatedAdmin, fallbackEmail, message) {
+	const adminPayload = {
+		userId: authenticatedAdmin?.id || "usr_admin",
+		email: authenticatedAdmin?.email || fallbackEmail,
+		name: authenticatedAdmin?.name || "Pit Stop Operations Admin",
+		role: "admin",
+		vipTier: "VIP"
+	};
+	const token = generateJwtToken(adminPayload, "24h");
+	try {
+		await db.prepare("INSERT INTO admin_sessions (token) VALUES (?)").run(token);
+	} catch {}
+	return res.json({
+		success: true,
+		token,
+		role: "admin",
+		user: adminPayload,
+		message
+	});
+}
 app.post("/api/auth/login", async (req, res) => {
-	const clientIp = req.headers["x-forwarded-for"]?.split(",")[0]?.trim() || req.socket.remoteAddress || "127.0.0.1";
+	const clientIp = getClientIp(req);
 	const rateCheck = checkLoginRateLimit(clientIp);
 	if (!rateCheck.allowed) return res.status(429).json({
 		success: false,
 		message: `Too many failed login attempts from this network. Please wait ${rateCheck.retryAfter} seconds before trying again.`
 	});
-	const { password, email } = req.body;
+	const { password, email } = req.body || {};
+	const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
 	if (!password || typeof password !== "string") return res.status(400).json({
 		success: false,
 		message: "Password is required."
@@ -55491,126 +55792,83 @@ app.post("/api/auth/login", async (req, res) => {
 	let isAuthenticated = false;
 	let authenticatedAdmin = null;
 	try {
-		const query = email ? "SELECT * FROM users WHERE email = ? AND role = 'admin'" : "SELECT * FROM users WHERE role = 'admin' LIMIT 1";
-		const params = email ? [email.trim().toLowerCase()] : [];
-		const dbAdminUser = await db.prepare(query).get(...params);
-		if (dbAdminUser && dbAdminUser.password_hash) {
-			if (dbAdminUser.password_hash.startsWith("$2a$") || dbAdminUser.password_hash.startsWith("$2b$")) isAuthenticated = await bcryptjs_default.compare(password, dbAdminUser.password_hash);
-			else if (password === dbAdminUser.password_hash) {
-				isAuthenticated = true;
-				const upgradedHash = await bcryptjs_default.hash(password, 10);
-				await db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(upgradedHash, dbAdminUser.id).catch(() => {});
+		if (normalizedEmail) {
+			if (!EMAIL_REGEX.test(normalizedEmail)) return res.status(400).json({
+				success: false,
+				message: "Please enter a valid administrator email address."
+			});
+			const dbAdminUser = await db.prepare("SELECT * FROM users WHERE LOWER(email) = ? AND role = 'admin'").get(normalizedEmail);
+			if (dbAdminUser) {
+				isAuthenticated = await verifyAndUpgradeUserPassword(password, dbAdminUser);
+				if (isAuthenticated) authenticatedAdmin = dbAdminUser;
+			} else if (LEGACY_PASSCODE_ADMIN_EMAILS.has(normalizedEmail)) {
+				if (ADMIN_PASSWORD_HASH) try {
+					isAuthenticated = await bcryptjs_default.compare(password, ADMIN_PASSWORD_HASH);
+				} catch {}
+				if (!isAuthenticated && ADMIN_PASSWORD) isAuthenticated = password === ADMIN_PASSWORD;
 			}
-			if (isAuthenticated) authenticatedAdmin = dbAdminUser;
+		} else {
+			const legacyAdminUser = await db.prepare("SELECT * FROM users WHERE id = 'usr_admin' OR (LOWER(email) IN ('admin@pitstopcarhire.com', 'admin@motorly.com') AND role = 'admin') LIMIT 1").get();
+			if (legacyAdminUser) {
+				isAuthenticated = await verifyAndUpgradeUserPassword(password, legacyAdminUser);
+				if (isAuthenticated) authenticatedAdmin = legacyAdminUser;
+			}
+			if (!isAuthenticated && ADMIN_PASSWORD_HASH) try {
+				isAuthenticated = await bcryptjs_default.compare(password, ADMIN_PASSWORD_HASH);
+			} catch {}
+			if (!isAuthenticated && ADMIN_PASSWORD) isAuthenticated = password === ADMIN_PASSWORD;
 		}
 	} catch (dbErr) {
 		console.warn("[Admin DB Lookup Warning]", dbErr?.message);
 	}
-	if (!isAuthenticated && ADMIN_PASSWORD_HASH) try {
-		isAuthenticated = await bcryptjs_default.compare(password, ADMIN_PASSWORD_HASH);
-	} catch {}
-	if (!isAuthenticated && ADMIN_PASSWORD) isAuthenticated = password === ADMIN_PASSWORD;
 	if (!isAuthenticated) {
 		recordFailedLoginAttempt(clientIp);
 		return res.status(401).json({
 			success: false,
-			message: "Invalid administrator credentials."
+			message: normalizedEmail ? "Invalid administrator email or password." : "Invalid administrator credentials."
 		});
 	}
 	clearLoginAttempts(clientIp);
-	const adminPayload = {
-		userId: authenticatedAdmin?.id || "usr_admin",
-		email: authenticatedAdmin?.email || email || "admin@pitstopcarhire.com",
-		name: authenticatedAdmin?.name || "Fleet Operations Admin",
-		role: "admin",
-		vipTier: "VIP"
-	};
-	const token = generateJwtToken(adminPayload, "24h");
-	try {
-		await db.prepare("INSERT INTO admin_sessions (token) VALUES (?)").run(token);
-	} catch (sessErr) {}
-	return res.json({
-		success: true,
-		token,
-		role: "admin",
-		user: adminPayload,
-		message: "Admin authenticated successfully with JWT."
-	});
+	return issueAdminAuthResponse(res, authenticatedAdmin, normalizedEmail || "pitstopcarhire@gmail.com", "Admin authenticated successfully with JWT.");
 });
 app.post("/api/auth/google-admin-login", async (req, res) => {
-	const clientIp = req.headers["x-forwarded-for"]?.split(",")[0]?.trim() || req.socket.remoteAddress || "127.0.0.1";
+	const clientIp = getClientIp(req);
 	const rateCheck = checkLoginRateLimit(clientIp);
 	if (!rateCheck.allowed) return res.status(429).json({
 		success: false,
 		message: `Too many login attempts from this network. Please wait ${rateCheck.retryAfter} seconds before trying again.`
 	});
-	const { email, credential } = req.body;
+	const { email, password } = req.body || {};
 	if (!email || typeof email !== "string") return res.status(400).json({
 		success: false,
 		message: "Admin Gmail address is required."
 	});
 	const normalizedEmail = email.trim().toLowerCase();
-	if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) return res.status(400).json({
+	if (!EMAIL_REGEX.test(normalizedEmail)) return res.status(400).json({
 		success: false,
 		message: "Please enter a valid email address."
 	});
-	let isAuthorized = [
-		"nanikoushik96@gmail.com",
-		"pitstopcarhire@gmail.com",
-		"admin@pitstopcarhire.com",
-		process.env.ADMIN_GMAIL?.toLowerCase(),
-		process.env.ADMIN_EMAIL?.toLowerCase()
-	].filter(Boolean).some((authEmail) => authEmail.toLowerCase() === normalizedEmail);
-	let adminUser = null;
-	try {
-		const dbUser = await db.prepare("SELECT * FROM users WHERE LOWER(email) = ?").get(normalizedEmail);
-		if (dbUser) {
-			if (dbUser.role === "admin") {
-				isAuthorized = true;
-				adminUser = dbUser;
-			}
-		} else if (isAuthorized) {
-			const newAdminId = `usr_admin_${Date.now()}`;
-			await db.prepare(`
-          INSERT INTO users (id, email, password_hash, name, phone, role, vip_tier)
-          VALUES (?, ?, ?, ?, ?, 'admin', 'VIP')
-        `).run(newAdminId, normalizedEmail, "google-oauth-managed", normalizedEmail === "nanikoushik96@gmail.com" ? "Nani Koushik (Admin)" : "Fleet Operations Director", "+1 (800) 555-0199").catch(() => {});
-			adminUser = {
-				id: newAdminId,
-				email: normalizedEmail,
-				name: normalizedEmail === "nanikoushik96@gmail.com" ? "Nani Koushik (Admin)" : "Fleet Operations Director",
-				role: "admin"
-			};
-		}
-	} catch (err) {
-		console.warn("[Admin Gmail Auth DB Check]", err?.message);
-	}
-	if (!isAuthorized) {
+	if (!password || typeof password !== "string") return res.status(400).json({
+		success: false,
+		message: "Administrator password is required."
+	});
+	const adminUser = await db.prepare("SELECT * FROM users WHERE LOWER(email) = ? AND role = 'admin'").get(normalizedEmail).catch(() => null);
+	if (!adminUser) {
 		recordFailedLoginAttempt(clientIp);
 		return res.status(403).json({
 			success: false,
-			message: `Access denied. "${normalizedEmail}" is not authorized for Fleet Administration. Please sign in with an authorized admin account.`
+			message: `Access denied. "${normalizedEmail}" is not authorized for Fleet Administration.`
+		});
+	}
+	if (!await verifyAndUpgradeUserPassword(password, adminUser)) {
+		recordFailedLoginAttempt(clientIp);
+		return res.status(401).json({
+			success: false,
+			message: "Invalid administrator email or password."
 		});
 	}
 	clearLoginAttempts(clientIp);
-	const adminPayload = {
-		userId: adminUser?.id || "usr_admin",
-		email: normalizedEmail,
-		name: adminUser?.name || (normalizedEmail === "nanikoushik96@gmail.com" ? "Nani Koushik (Studio Director)" : "Fleet Operations Director"),
-		role: "admin",
-		vipTier: "VIP"
-	};
-	const token = generateJwtToken(adminPayload, "24h");
-	try {
-		await db.prepare("INSERT INTO admin_sessions (token) VALUES (?)").run(token);
-	} catch (sessErr) {}
-	return res.json({
-		success: true,
-		token,
-		role: "admin",
-		user: adminPayload,
-		message: "Google Administrator authentication verified successfully."
-	});
+	return issueAdminAuthResponse(res, adminUser, normalizedEmail, "Admin authenticated successfully via email.");
 });
 app.post("/api/auth/verify", async (req, res) => {
 	const token = parseAuthHeader(req) || req.body?.token;
@@ -55627,7 +55885,7 @@ app.post("/api/auth/verify", async (req, res) => {
 	});
 });
 app.post("/api/auth/change-admin-password", requireAdmin, async (req, res) => {
-	const { currentPassword, newPassword } = req.body;
+	const { currentPassword, newPassword } = req.body || {};
 	if (!currentPassword || !newPassword) return res.status(400).json({
 		success: false,
 		message: "Both current password and new password are required."
@@ -55636,22 +55894,26 @@ app.post("/api/auth/change-admin-password", requireAdmin, async (req, res) => {
 		success: false,
 		message: "New password must be at least 4 characters."
 	});
-	let isCurrentValid = false;
-	const adminUser = await db.prepare("SELECT * FROM users WHERE role = 'admin' LIMIT 1").get();
-	if (adminUser && adminUser.password_hash) {
-		if (adminUser.password_hash.startsWith("$2a$") || adminUser.password_hash.startsWith("$2b$")) isCurrentValid = await bcryptjs_default.compare(currentPassword, adminUser.password_hash);
-		else isCurrentValid = currentPassword === adminUser.password_hash;
-	}
-	if (!isCurrentValid && ADMIN_PASSWORD) isCurrentValid = currentPassword === ADMIN_PASSWORD;
+	let adminUser = null;
+	if (req.user?.userId) adminUser = await db.prepare("SELECT * FROM users WHERE id = ? AND role = 'admin'").get(req.user.userId).catch(() => null);
+	if (!adminUser && req.user?.email) adminUser = await db.prepare("SELECT * FROM users WHERE LOWER(email) = ? AND role = 'admin'").get(req.user.email.trim().toLowerCase()).catch(() => null);
+	if (!adminUser) adminUser = await db.prepare("SELECT * FROM users WHERE role = 'admin' LIMIT 1").get().catch(() => null);
+	let isCurrentValid = await verifyAndUpgradeUserPassword(currentPassword, adminUser);
+	if (!isCurrentValid && ADMIN_PASSWORD && (!adminUser || adminUser.id === "usr_admin" || LEGACY_PASSCODE_ADMIN_EMAILS.has(String(adminUser.email || "").toLowerCase()))) isCurrentValid = currentPassword === ADMIN_PASSWORD;
 	if (!isCurrentValid) return res.status(401).json({
 		success: false,
 		message: "Current password does not match."
 	});
 	const newHash = await bcryptjs_default.hash(newPassword.trim(), 10);
 	try {
-		if (db.isSupabase && db.pool) await db.pool.query("UPDATE users SET password_hash = $1 WHERE role = 'admin'", [newHash]);
+		if (adminUser?.id) await db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(newHash, adminUser.id);
 		else await db.prepare("UPDATE users SET password_hash = ? WHERE role = 'admin'").run(newHash);
-		console.log("[Admin Security] Admin password updated successfully.");
+		if (adminUser?.email && EMAIL_REGEX.test(adminUser.email)) sendPasswordChangedNotification(db, {
+			email: adminUser.email,
+			name: adminUser.name,
+			role: "admin"
+		}).catch(() => {});
+		console.log(`[Admin Security] Admin password updated for ${adminUser?.email || "admin"}.`);
 		return res.json({
 			success: true,
 			message: "Admin password updated successfully."
@@ -55660,6 +55922,189 @@ app.post("/api/auth/change-admin-password", requireAdmin, async (req, res) => {
 		return res.status(500).json({
 			success: false,
 			message: "Database update failed: " + err.message
+		});
+	}
+});
+app.post("/api/auth/forgot-password", async (req, res) => {
+	const clientIp = getClientIp(req);
+	const rateCheck = checkLoginRateLimit(`forgot:${clientIp}`, 8, 9e5);
+	if (!rateCheck.allowed) return res.status(429).json({
+		success: false,
+		message: `Too many password reset requests. Please wait ${rateCheck.retryAfter} seconds and try again.`
+	});
+	const { email, role: rawRole } = req.body || {};
+	const role = rawRole === "admin" ? "admin" : "customer";
+	if (!email || typeof email !== "string" || !EMAIL_REGEX.test(email.trim())) return res.status(400).json({
+		success: false,
+		message: "Please enter a valid email address."
+	});
+	const normalizedEmail = email.trim().toLowerCase();
+	try {
+		const user = await db.prepare("SELECT * FROM users WHERE LOWER(email) = ? AND role = ?").get(normalizedEmail, role);
+		if (!user) {
+			if (role === "admin") {
+				recordFailedLoginAttempt(`forgot:${clientIp}`, 8, 9e5);
+				return res.status(404).json({
+					success: false,
+					message: `No administrator account found for "${normalizedEmail}".`
+				});
+			}
+			return res.json({
+				success: true,
+				expiresInMinutes: 15,
+				message: "If an account exists for this email, a verification code and reset link have been sent."
+			});
+		}
+		const resetToken = crypto$1.randomBytes(32).toString("hex");
+		const otpCode = String(crypto$1.randomInt(1e5, 1e6));
+		const tokenHash = sha256Hex(resetToken);
+		const otpHash = sha256Hex(otpCode);
+		const expiresInMinutes = 15;
+		const expiresAt = new Date(Date.now() + 9e5).toISOString();
+		const resetId = `rst_${Date.now()}_${crypto$1.randomBytes(4).toString("hex")}`;
+		const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+		await db.prepare("UPDATE password_resets SET used_at = ? WHERE user_id = ? AND role = ? AND used_at IS NULL").run(nowIso, user.id, role).catch(() => {});
+		await db.prepare(`
+        INSERT INTO password_resets (id, user_id, email, role, token_hash, otp_hash, expires_at, attempts)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 0)
+      `).run(resetId, user.id, normalizedEmail, role, tokenHash, otpHash, expiresAt);
+		const originHeader = typeof req.headers.origin === "string" && req.headers.origin.startsWith("http") ? req.headers.origin : "";
+		const fwdProto = typeof req.headers["x-forwarded-proto"] === "string" ? req.headers["x-forwarded-proto"].split(",")[0].trim() : "";
+		const fwdHost = (typeof req.headers["x-forwarded-host"] === "string" ? req.headers["x-forwarded-host"].split(",")[0].trim() : "") || (typeof req.headers.host === "string" ? req.headers.host : "");
+		const hostHeader = fwdHost ? `${fwdProto || req.protocol || "https"}://${fwdHost}` : "";
+		const resetUrl = `${(originHeader || process.env.APP_URL || hostHeader || "http://localhost:3000").replace(/\/$/, "")}/?view=${role === "admin" ? "admin" : "auth"}&resetToken=${encodeURIComponent(resetToken)}&email=${encodeURIComponent(normalizedEmail)}`;
+		const mailRes = await sendPasswordResetEmail(db, {
+			email: normalizedEmail,
+			name: user.name,
+			role,
+			otpCode,
+			resetUrl,
+			expiresInMinutes
+		});
+		if (!mailRes.sent) {
+			await db.prepare("DELETE FROM password_resets WHERE id = ?").run(resetId).catch(() => {});
+			return res.status(502).json({
+				success: false,
+				message: mailRes.error || mailRes.reason || "Failed to dispatch password reset email via Gmail SMTP."
+			});
+		}
+		return res.json({
+			success: true,
+			expiresInMinutes,
+			message: `A 6-digit verification code and reset link have been sent to ${normalizedEmail}.`
+		});
+	} catch (err) {
+		console.error("[Forgot Password Error]", err?.message);
+		return res.status(500).json({
+			success: false,
+			message: "Failed to process password reset request."
+		});
+	}
+});
+app.post("/api/auth/verify-reset-token", async (req, res) => {
+	const { token, role } = req.body || {};
+	if (!token || typeof token !== "string") return res.status(400).json({
+		valid: false,
+		message: "Reset token is required."
+	});
+	try {
+		const tokenHash = sha256Hex(token.trim());
+		const record = await db.prepare(role ? "SELECT * FROM password_resets WHERE token_hash = ? AND role = ? AND used_at IS NULL LIMIT 1" : "SELECT * FROM password_resets WHERE token_hash = ? AND used_at IS NULL LIMIT 1").get(...role ? [tokenHash, role] : [tokenHash]);
+		if (!record) return res.status(400).json({
+			valid: false,
+			message: "This password reset link is invalid or has already been used."
+		});
+		if (Date.now() > Date.parse(record.expires_at)) return res.status(400).json({
+			valid: false,
+			message: "This password reset link has expired. Please request a new one."
+		});
+		return res.json({
+			valid: true,
+			email: record.email,
+			role: record.role
+		});
+	} catch {
+		return res.status(500).json({
+			valid: false,
+			message: "Unable to verify reset token."
+		});
+	}
+});
+app.post("/api/auth/reset-password", async (req, res) => {
+	const clientIp = getClientIp(req);
+	const { email, code, token, newPassword, role: rawRole } = req.body || {};
+	const role = rawRole === "admin" ? "admin" : "customer";
+	if (typeof newPassword !== "string" || newPassword.trim().length < 6) return res.status(400).json({
+		success: false,
+		message: "New password must be at least 6 characters long."
+	});
+	try {
+		let record = null;
+		if (token && typeof token === "string" && token.trim()) {
+			const tokenHash = sha256Hex(token.trim());
+			record = await db.prepare(rawRole ? "SELECT * FROM password_resets WHERE token_hash = ? AND role = ? AND used_at IS NULL LIMIT 1" : "SELECT * FROM password_resets WHERE token_hash = ? AND used_at IS NULL LIMIT 1").get(...rawRole ? [tokenHash, role] : [tokenHash]);
+			if (!record) return res.status(400).json({
+				success: false,
+				message: "This reset link is invalid or has already been used."
+			});
+		} else if (email && typeof email === "string" && code && typeof code === "string") {
+			const normalizedEmail = email.trim().toLowerCase();
+			const cleanCode = code.trim();
+			if (!/^\d{6}$/.test(cleanCode)) return res.status(400).json({
+				success: false,
+				message: "Please enter the 6-digit verification code from your email."
+			});
+			record = await db.prepare("SELECT * FROM password_resets WHERE LOWER(email) = ? AND role = ? AND used_at IS NULL ORDER BY created_at DESC LIMIT 1").get(normalizedEmail, role);
+			if (!record) return res.status(400).json({
+				success: false,
+				message: "No active password reset request found for this email. Please request a new code."
+			});
+			if (Number(record.attempts || 0) >= 5) return res.status(429).json({
+				success: false,
+				message: "Too many incorrect verification code attempts. Please request a new code."
+			});
+			if (Date.now() > Date.parse(record.expires_at)) return res.status(400).json({
+				success: false,
+				message: "This verification code has expired. Please request a new one."
+			});
+			if (!safeHexEqual(sha256Hex(cleanCode), record.otp_hash)) {
+				await db.prepare("UPDATE password_resets SET attempts = attempts + 1 WHERE id = ?").run(record.id).catch(() => {});
+				return res.status(400).json({
+					success: false,
+					message: "Invalid 6-digit verification code."
+				});
+			}
+		} else return res.status(400).json({
+			success: false,
+			message: "Provide either a valid reset link token or your email and 6-digit code."
+		});
+		if (Date.now() > Date.parse(record.expires_at)) return res.status(400).json({
+			success: false,
+			message: "This password reset request has expired. Please request a new one."
+		});
+		const hashedPassword = await bcryptjs_default.hash(newPassword.trim(), 10);
+		const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+		await db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(hashedPassword, record.user_id);
+		await db.prepare("UPDATE password_resets SET used_at = ? WHERE id = ?").run(nowIso, record.id);
+		if (record.role === "customer") await db.prepare("DELETE FROM customer_sessions WHERE user_id = ?").run(record.user_id).catch(() => {});
+		clearLoginAttempts(clientIp);
+		const userRow = await db.prepare("SELECT name, email, role FROM users WHERE id = ?").get(record.user_id).catch(() => null);
+		sendPasswordChangedNotification(db, {
+			email: userRow?.email || record.email,
+			name: userRow?.name,
+			role: record.role
+		}).catch(() => {});
+		return res.json({
+			success: true,
+			email: record.email,
+			role: record.role,
+			message: "Password reset successfully! You can now sign in with your new password."
+		});
+	} catch (err) {
+		console.error("[Reset Password Error]", err?.message);
+		return res.status(500).json({
+			success: false,
+			message: "Failed to reset password."
 		});
 	}
 });
@@ -55674,7 +56119,7 @@ app.post("/api/auth/register", async (req, res) => {
 		message: "Password must be at least 6 characters."
 	});
 	const normalizedEmail = email.trim().toLowerCase();
-	if (await db.prepare("SELECT id FROM users WHERE email = ?").get(normalizedEmail)) return res.status(409).json({
+	if (await db.prepare("SELECT id FROM users WHERE LOWER(email) = ?").get(normalizedEmail)) return res.status(409).json({
 		success: false,
 		message: "An account with this email already exists."
 	});
@@ -55713,19 +56158,12 @@ app.post("/api/auth/customer-login", async (req, res) => {
 		message: "Email and password are required."
 	});
 	const normalizedEmail = email.trim().toLowerCase();
-	const user = await db.prepare("SELECT * FROM users WHERE email = ?").get(normalizedEmail);
+	const user = await db.prepare("SELECT * FROM users WHERE LOWER(email) = ?").get(normalizedEmail);
 	if (!user) return res.status(401).json({
 		success: false,
 		message: "Invalid email or password."
 	});
-	let isPasswordValid = false;
-	if (user.password_hash.startsWith("$2a$") || user.password_hash.startsWith("$2b$")) isPasswordValid = await bcryptjs_default.compare(password, user.password_hash);
-	else if (user.password_hash === password) {
-		isPasswordValid = true;
-		const upgradedHash = await bcryptjs_default.hash(password, 10);
-		await db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(upgradedHash, user.id);
-	}
-	if (!isPasswordValid) return res.status(401).json({
+	if (!await verifyAndUpgradeUserPassword(password, user)) return res.status(401).json({
 		success: false,
 		message: "Invalid email or password."
 	});
