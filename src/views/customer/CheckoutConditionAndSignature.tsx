@@ -1,5 +1,6 @@
 import React, { useRef, useState, useEffect } from "react"
 import { CheckIcon, ShieldIcon } from "../../components/Icons"
+import { compressConditionImageFile } from "../../utils/imageCompression"
 import PitStop5ViewSchematic, { ConditionPin } from "../../components/contract/PitStop5ViewSchematic"
 
 interface CheckoutConditionAndSignatureProps {
@@ -22,10 +23,14 @@ export default function CheckoutConditionAndSignature({
   onOpenLegalModal,
 }: CheckoutConditionAndSignatureProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const uploadInputRef = useRef<HTMLInputElement>(null)
+  const uploadRevision = useRef(0)
+  const [uploadError, setUploadError] = useState("")
+  const [uploading, setUploading] = useState(false)
   const [isDrawing, setIsDrawing] = useState(false)
   const [hasDrawn, setHasDrawn] = useState(false)
   const [typedName, setTypedName] = useState("")
-  const [signatureMode, setSignatureMode] = useState<"draw" | "type">("draw")
+  const [signatureMode, setSignatureMode] = useState<"draw" | "type" | "upload">("draw")
   const [showPaperModal, setShowPaperModal] = useState(false)
   const [conditionAcknowledged, setConditionAcknowledged] = useState(true)
 
@@ -39,7 +44,7 @@ export default function CheckoutConditionAndSignature({
     ctx.lineWidth = 2.5
     ctx.lineCap = "round"
     ctx.lineJoin = "round"
-  }, [])
+  }, [signatureMode])
 
   const startDrawing = (e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
     setIsDrawing(true)
@@ -76,14 +81,50 @@ export default function CheckoutConditionAndSignature({
     }
   }
 
-  const clearCanvas = () => {
+  const clearSignature = () => {
+    uploadRevision.current++
     const canvas = canvasRef.current
-    if (!canvas) return
-    const ctx = canvas.getContext("2d")
-    if (!ctx) return
-    ctx.clearRect(0, 0, canvas.width, canvas.height)
+    if (canvas) canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height)
+    setIsDrawing(false)
     setHasDrawn(false)
+    setTypedName("")
     setClientSignature("")
+    setUploading(false)
+    setUploadError("")
+  }
+
+  const chooseSignatureMode = (mode: "draw" | "type") => {
+    if (mode === signatureMode) return
+    clearSignature()
+    setSignatureMode(mode)
+  }
+
+  const uploadSignature = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.currentTarget.files?.[0]
+    event.currentTarget.value = ""
+    if (!file) return
+
+    const revision = ++uploadRevision.current
+    setUploading(true)
+    setUploadError("")
+    try {
+      if (file.type && !["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+        throw new Error("Choose a PNG, JPG, or WebP image.")
+      }
+      const image = await compressConditionImageFile(file, 600, 0.9, "image/png")
+      if (uploadRevision.current !== revision) return
+      setIsDrawing(false)
+      setHasDrawn(false)
+      setTypedName("")
+      setClientSignature(image)
+      setSignatureMode("upload")
+    } catch (error) {
+      if (uploadRevision.current === revision) {
+        setUploadError(error instanceof Error ? error.message : "Could not upload the signature.")
+      }
+    } finally {
+      if (uploadRevision.current === revision) setUploading(false)
+    }
   }
 
   const applyTypedSignature = (name: string) => {
@@ -195,39 +236,41 @@ export default function CheckoutConditionAndSignature({
 
       {/* Client Signature Pad directly matching the paper's "Client signature: ____________" */}
       <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <label className="text-xs font-bold text-stone-900 font-heading flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-stone-900 font-heading">
             <span>Client signature:</span>
             <span className="text-rose-500">*</span>
             <span className="text-[10px] font-normal text-stone-500">
               (Endorses 5-view condition standard &amp; 21 Pit Stop rental clauses)
             </span>
-          </label>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setSignatureMode(signatureMode === "draw" ? "type" : "draw")
-                clearCanvas()
-              }}
-              className="text-[11px] font-semibold text-orange-600 hover:text-orange-700 cursor-pointer underline"
-            >
-              {signatureMode === "draw" ? "Switch to Type Signature" : "Switch to Draw Pad"}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" aria-pressed={signatureMode === "draw"} onClick={() => chooseSignatureMode("draw")}
+              className="rounded-md border border-stone-200 px-2.5 py-1 text-xs font-semibold text-stone-700 aria-pressed:bg-stone-100">
+              Draw signature
             </button>
-            {(hasDrawn || typedName) && (
-              <button
-                type="button"
-                onClick={() => {
-                  clearCanvas()
-                  setTypedName("")
-                }}
-                className="text-[11px] font-semibold text-stone-400 hover:text-stone-700 cursor-pointer"
-              >
+            <button type="button" aria-pressed={signatureMode === "type"} onClick={() => chooseSignatureMode("type")}
+              className="rounded-md border border-stone-200 px-2.5 py-1 text-xs font-semibold text-stone-700 aria-pressed:bg-stone-100">
+              Type name
+            </button>
+            <button type="button" disabled={uploading} onClick={() => uploadInputRef.current?.click()}
+              className="rounded-md border border-orange-200 bg-orange-50 px-2.5 py-1 text-xs font-semibold text-orange-800 disabled:opacity-60">
+              {uploading ? "Preparing image..." : signatureMode === "upload" ? "Replace signature image" : "Upload from device"}
+            </button>
+            {clientSignature && (
+              <button type="button" onClick={() => {
+                clearSignature()
+                if (signatureMode === "upload") setSignatureMode("draw")
+              }} className="px-1 text-xs font-semibold text-stone-600 hover:text-stone-900">
                 Clear
               </button>
             )}
           </div>
         </div>
+
+        <input ref={uploadInputRef} type="file" accept="image/png,image/jpeg,image/webp"
+          aria-label="Signature image file" className="hidden" onChange={uploadSignature} />
+        {uploadError && <p role="alert" className="text-xs text-rose-700">{uploadError}</p>}
 
         {signatureMode === "draw" ? (
           <div className="relative border-2 border-dashed border-stone-300 rounded-xl bg-stone-50/50 hover:bg-stone-50 transition-colors">
@@ -251,7 +294,7 @@ export default function CheckoutConditionAndSignature({
               </div>
             )}
           </div>
-        ) : (
+        ) : signatureMode === "type" ? (
           <div className="space-y-2">
             <input
               type="text"
@@ -268,6 +311,9 @@ export default function CheckoutConditionAndSignature({
               </div>
             )}
           </div>
+        ) : (
+          <img src={clientSignature} alt="Uploaded client signature"
+            className="max-h-32 max-w-full rounded-lg border border-stone-200 bg-white object-contain p-2" />
         )}
 
         {/* Signature Status & Legal Confirmation */}
@@ -277,7 +323,7 @@ export default function CheckoutConditionAndSignature({
               <>
                 <span className="w-2 h-2 rounded-full bg-emerald-500" />
                 <span className="font-semibold text-emerald-800">
-                  Signature verified &amp; attached to agreement manifest
+                  Signature attached to the rental agreement
                 </span>
               </>
             ) : (
