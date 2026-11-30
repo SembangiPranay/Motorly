@@ -996,6 +996,7 @@ class ApiService {
       damageLocation?: string
       damagePhotos?: string[]
       damageFee?: number
+      conditionPins?: any[]
     },
   ): Promise<{
     success: boolean
@@ -1032,6 +1033,25 @@ class ApiService {
         else if (errJson.message) serverErrorMsg = errJson.message
       } catch {}
       throw new Error(serverErrorMsg)
+    }
+    return res.json()
+  }
+
+  async updateConditionPins(
+    bookingId: string,
+    conditionPins: any[],
+  ): Promise<{ success: boolean; booking: BookingRecord }> {
+    const res = await this.request(
+      `/bookings/${bookingId}/condition-pins`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ conditionPins }),
+      },
+      "admin",
+    )
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}))
+      throw new Error(err?.error || "Failed to update inspection pins")
     }
     return res.json()
   }

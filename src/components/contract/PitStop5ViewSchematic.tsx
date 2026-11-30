@@ -1,27 +1,80 @@
-import React, { useState } from "react"
+import React, { useState, useRef } from "react"
+import type { ConditionPin } from "../../types"
 
-export interface ConditionPin {
-  id: string
-  view: "front" | "rear" | "driver" | "passenger" | "aerial"
-  viewLabel: string
-  x: number // percentage 0 - 100
-  y: number // percentage 0 - 100
-  note: string
-}
+export type { ConditionPin }
+
+export type SchematicMode =
+  | "pre-handover"
+  | "handover-locked"
+  | "admin-return-damage"
+  | "readonly"
 
 interface PitStop5ViewSchematicProps {
   pins: ConditionPin[]
   onAddPin?: (pin: ConditionPin) => void
+  onUpdatePin?: (pin: ConditionPin) => void
   onRemovePin?: (id: string) => void
   readOnly?: boolean
+  mode?: SchematicMode
+  actorRole?: "customer" | "admin"
+}
+
+function compressPinImageFile(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(new Error("Could not read image file"))
+    reader.onload = (event) => {
+      const result = event.target?.result as string
+      const img = new Image()
+      img.onerror = () => resolve(result)
+      img.onload = () => {
+        const maxDim = 720
+        let width = img.width
+        let height = img.height
+        if (width > maxDim || height > maxDim) {
+          if (width > height) {
+            height = Math.round((height * maxDim) / width)
+            width = maxDim
+          } else {
+            width = Math.round((width * maxDim) / height)
+            height = maxDim
+          }
+        }
+        const canvas = document.createElement("canvas")
+        canvas.width = width
+        canvas.height = height
+        const ctx = canvas.getContext("2d")
+        if (ctx) {
+          ctx.fillStyle = "#ffffff"
+          ctx.fillRect(0, 0, width, height)
+          ctx.drawImage(img, 0, 0, width, height)
+          resolve(canvas.toDataURL("image/jpeg", 0.72))
+        } else {
+          resolve(result)
+        }
+      }
+      img.src = result
+    }
+    reader.readAsDataURL(file)
+  })
 }
 
 export default function PitStop5ViewSchematic({
   pins,
   onAddPin,
+  onUpdatePin,
   onRemovePin,
   readOnly = false,
+  mode,
+  actorRole = "customer",
 }: PitStop5ViewSchematicProps) {
+  const effectiveMode: SchematicMode = mode || (readOnly ? "readonly" : "pre-handover")
+  const canDropNewPin =
+    (effectiveMode === "pre-handover" || effectiveMode === "admin-return-damage") &&
+    Boolean(onAddPin)
+  const canEditPreHandover = effectiveMode === "pre-handover"
+  const canEditReturnDamage = effectiveMode === "admin-return-damage"
+
   const [activePinPrompt, setActivePinPrompt] = useState<{
     view: "front" | "rear" | "driver" | "passenger" | "aerial"
     viewLabel: string
@@ -29,38 +82,169 @@ export default function PitStop5ViewSchematic({
     y: number
   } | null>(null)
   const [promptNote, setPromptNote] = useState("")
+  const [promptPhoto, setPromptPhoto] = useState<string | undefined>(undefined)
+
+  const [selectedPinId, setSelectedPinId] = useState<string | null>(null)
+  const [editNoteDraft, setEditNoteDraft] = useState("")
+  const [editBeforePhotoDraft, setEditBeforePhotoDraft] = useState<string | undefined>(undefined)
+  const [editDamageNoteDraft, setEditDamageNoteDraft] = useState("")
+  const [editDamagePhotoDraft, setEditDamagePhotoDraft] = useState<string | undefined>(undefined)
+  const [zoomPhoto, setZoomPhoto] = useState<{ url: string; title: string } | null>(null)
+
+  const newPinFileRef = useRef<HTMLInputElement | null>(null)
+  const editBeforeFileRef = useRef<HTMLInputElement | null>(null)
+  const editDamageFileRef = useRef<HTMLInputElement | null>(null)
+
+  const selectedPin = pins.find((p) => p.id === selectedPinId) || null
+
+  const openPinInspector = (pin: ConditionPin) => {
+    setSelectedPinId(pin.id)
+    setEditNoteDraft(pin.note || "")
+    setEditBeforePhotoDraft(pin.beforePhoto)
+    setEditDamageNoteDraft(pin.damageNote || "")
+    setEditDamagePhotoDraft(pin.damagePhoto)
+  }
 
   const handleViewClick = (
     e: React.MouseEvent<HTMLDivElement>,
     view: "front" | "rear" | "driver" | "passenger" | "aerial",
     viewLabel: string
   ) => {
-    if (readOnly || !onAddPin) return
+    if (!canDropNewPin || !onAddPin) return
     const rect = e.currentTarget.getBoundingClientRect()
     const x = Math.round(((e.clientX - rect.left) / rect.width) * 100)
     const y = Math.round(((e.clientY - rect.top) / rect.height) * 100)
 
     setActivePinPrompt({ view, viewLabel, x, y })
-    setPromptNote(`Minor mark on ${viewLabel}`)
+    setPromptPhoto(undefined)
+    setPromptNote(
+      effectiveMode === "admin-return-damage"
+        ? `Return damage on ${viewLabel}`
+        : `Condition check on ${viewLabel}`
+    )
   }
 
   const handleSavePin = () => {
     if (!activePinPrompt || !onAddPin) return
+    const isReturnDamage = effectiveMode === "admin-return-damage"
+    const cleanNote =
+      promptNote.trim() ||
+      (isReturnDamage
+        ? `Return damage on ${activePinPrompt.viewLabel}`
+        : `Mark on ${activePinPrompt.viewLabel}`)
+    const nowIso = new Date().toISOString()
+
     const newPin: ConditionPin = {
       id: "pin-" + Date.now() + "-" + Math.floor(Math.random() * 1000),
       view: activePinPrompt.view,
       viewLabel: activePinPrompt.viewLabel,
       x: activePinPrompt.x,
       y: activePinPrompt.y,
-      note: promptNote.trim() || `Mark on ${activePinPrompt.viewLabel}`,
+      note: isReturnDamage ? "No pre-rental mark (added at return)" : cleanNote,
+      beforePhoto: !isReturnDamage ? promptPhoto : undefined,
+      addedBy: actorRole,
+      createdAt: nowIso,
+      damagePhoto: isReturnDamage ? promptPhoto : undefined,
+      damageNote: isReturnDamage ? cleanNote : undefined,
+      damageReportedAt: isReturnDamage ? nowIso : undefined,
     }
     onAddPin(newPin)
     setActivePinPrompt(null)
     setPromptNote("")
+    setPromptPhoto(undefined)
   }
+
+  const handleSavePinEdits = () => {
+    if (!selectedPin) return
+    const updated: ConditionPin = { ...selectedPin }
+    if (canEditPreHandover) {
+      updated.note = editNoteDraft.trim() || selectedPin.note
+      updated.beforePhoto = editBeforePhotoDraft
+    }
+    if (canEditReturnDamage) {
+      const cleanDmgNote = editDamageNoteDraft.trim()
+      updated.damagePhoto = editDamagePhotoDraft
+      updated.damageNote = cleanDmgNote || undefined
+      updated.damageReportedAt =
+        editDamagePhotoDraft || cleanDmgNote
+          ? selectedPin.damageReportedAt || new Date().toISOString()
+          : undefined
+    }
+    onUpdatePin?.(updated)
+    setSelectedPinId(null)
+  }
+
+  const renderPinsForView = (viewKey: ConditionPin["view"]) =>
+    pins
+      .filter((p) => p.view === viewKey)
+      .map((p) => {
+        const pinNum = pins.indexOf(p) + 1
+        const hasDamage = Boolean(p.damagePhoto || p.damageNote)
+        const hasBefore = Boolean(p.beforePhoto)
+        return (
+          <button
+            key={p.id}
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              openPinInspector(p)
+            }}
+            style={{ left: `${p.x}%`, top: `${p.y}%` }}
+            className="absolute -translate-x-1/2 -translate-y-1/2 flex items-center justify-center pointer-events-auto cursor-pointer group/pin focus:outline-none"
+            title={`#${pinNum}: ${p.note}${hasDamage ? ` | Return Damage: ${p.damageNote || "Photo attached"}` : ""}`}
+          >
+            <span
+              className={`w-5 h-5 rounded-full text-white font-black text-[10px] flex items-center justify-center shadow-md border-2 border-white transition-transform group-hover/pin:scale-110 ${
+                hasDamage ? "bg-rose-600 ring-2 ring-rose-300" : "bg-orange-600"
+              }`}
+            >
+              {pinNum}
+            </span>
+            {(hasBefore || hasDamage) && (
+              <span
+                className={`absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full border border-white ${
+                  hasDamage ? "bg-amber-400" : "bg-emerald-500"
+                }`}
+              />
+            )}
+          </button>
+        )
+      })
 
   return (
     <div className="space-y-4">
+      {/* Lifecycle Mode Banner */}
+      {effectiveMode === "pre-handover" && (
+        <div className="px-3 py-2 rounded-xl bg-orange-50/80 border border-orange-200/80 text-[11px] text-orange-900 flex flex-wrap items-center justify-between gap-2">
+          <span>
+            <strong>Optional Pre-Handover Pinning:</strong> Tap any spot on the 5 vehicle views to mark a position and optionally attach a photo before keys are handed over.
+          </span>
+          <span className="font-mono text-[10px] font-bold text-orange-700 bg-white px-2 py-0.5 rounded border border-orange-200">
+            Photos Optional
+          </span>
+        </div>
+      )}
+      {effectiveMode === "handover-locked" && (
+        <div className="px-3 py-2 rounded-xl bg-stone-100 border border-stone-200 text-[11px] text-stone-700 flex flex-wrap items-center justify-between gap-2">
+          <span>
+            <strong>Keys Handed Over — Photo Uploads Locked:</strong> Customer &amp; pre-handover photo additions are disabled. Only Pit Stop Admin can log return damage photos upon key return.
+          </span>
+          <span className="font-mono text-[10px] font-bold text-stone-600 bg-white px-2 py-0.5 rounded border border-stone-200">
+            Locked Post-Handover
+          </span>
+        </div>
+      )}
+      {effectiveMode === "admin-return-damage" && (
+        <div className="px-3 py-2 rounded-xl bg-rose-50/70 border border-rose-200 text-[11px] text-rose-900 flex flex-wrap items-center justify-between gap-2">
+          <span>
+            <strong>Admin Return Inspection:</strong> Tap an existing pin to add a return damage photo to that <strong>same position</strong> (or tap the diagram to mark new damage). Leave unchanged if clean.
+          </span>
+          <span className="font-mono text-[10px] font-bold text-rose-700 bg-white px-2 py-0.5 rounded border border-rose-200">
+            Admin Damage Audit Only
+          </span>
+        </div>
+      )}
+
       {/* 5-View Technical Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4 bg-white p-3.5 sm:p-5 rounded-2xl border border-stone-200/90 shadow-2xs">
         {/* VIEW 1: FRONT VIEW */}
@@ -70,7 +254,7 @@ export default function PitStop5ViewSchematic({
               <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />
               1. Front View (Headlights &amp; Bumper)
             </span>
-            {!readOnly && (
+            {canDropNewPin && (
               <span className="text-[9px] font-mono text-stone-400 group-hover:text-orange-600 transition">
                 Tap to pin mark
               </span>
@@ -79,7 +263,7 @@ export default function PitStop5ViewSchematic({
           <div
             onClick={(e) => handleViewClick(e, "front", "Front View")}
             className={`w-full max-w-[210px] aspect-[4/3] relative flex items-center justify-center ${
-              !readOnly ? "cursor-crosshair" : ""
+              canDropNewPin ? "cursor-crosshair" : ""
             }`}
           >
             <svg
@@ -133,20 +317,7 @@ export default function PitStop5ViewSchematic({
             </svg>
 
             {/* Render Pins on Front View */}
-            {pins
-              .filter((p) => p.view === "front")
-              .map((p, idx) => (
-                <div
-                  key={p.id}
-                  style={{ left: `${p.x}%`, top: `${p.y}%` }}
-                  className="absolute -translate-x-1/2 -translate-y-1/2 flex items-center justify-center pointer-events-auto"
-                  title={p.note}
-                >
-                  <span className="w-5 h-5 rounded-full bg-orange-600 text-white font-black text-[10px] flex items-center justify-center shadow-md border-2 border-white animate-bounce-subtle">
-                    {pins.indexOf(p) + 1}
-                  </span>
-                </div>
-              ))}
+            {renderPinsForView("front")}
           </div>
         </div>
 
@@ -157,7 +328,7 @@ export default function PitStop5ViewSchematic({
               <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />
               2. Passenger Side Profile
             </span>
-            {!readOnly && (
+            {canDropNewPin && (
               <span className="text-[9px] font-mono text-stone-400 group-hover:text-orange-600 transition">
                 Tap to pin mark
               </span>
@@ -166,7 +337,7 @@ export default function PitStop5ViewSchematic({
           <div
             onClick={(e) => handleViewClick(e, "passenger", "Passenger Side Profile")}
             className={`w-full aspect-[2/1] relative flex items-center justify-center ${
-              !readOnly ? "cursor-crosshair" : ""
+              canDropNewPin ? "cursor-crosshair" : ""
             }`}
           >
             <svg
@@ -205,20 +376,7 @@ export default function PitStop5ViewSchematic({
               <path d="M 268 64 L 255 64 L 258 76 L 268 74 Z" fill="#EF4444" stroke="#DC2626" strokeWidth="1" />
             </svg>
 
-            {pins
-              .filter((p) => p.view === "passenger")
-              .map((p) => (
-                <div
-                  key={p.id}
-                  style={{ left: `${p.x}%`, top: `${p.y}%` }}
-                  className="absolute -translate-x-1/2 -translate-y-1/2 flex items-center justify-center pointer-events-auto"
-                  title={p.note}
-                >
-                  <span className="w-5 h-5 rounded-full bg-orange-600 text-white font-black text-[10px] flex items-center justify-center shadow-md border-2 border-white animate-bounce-subtle">
-                    {pins.indexOf(p) + 1}
-                  </span>
-                </div>
-              ))}
+            {renderPinsForView("passenger")}
           </div>
         </div>
 
@@ -229,7 +387,7 @@ export default function PitStop5ViewSchematic({
               <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />
               3. Rear View (Boot, Glass &amp; Lights)
             </span>
-            {!readOnly && (
+            {canDropNewPin && (
               <span className="text-[9px] font-mono text-stone-400 group-hover:text-orange-600 transition">
                 Tap to pin mark
               </span>
@@ -238,7 +396,7 @@ export default function PitStop5ViewSchematic({
           <div
             onClick={(e) => handleViewClick(e, "rear", "Rear View")}
             className={`w-full max-w-[210px] aspect-[4/3] relative flex items-center justify-center ${
-              !readOnly ? "cursor-crosshair" : ""
+              canDropNewPin ? "cursor-crosshair" : ""
             }`}
           >
             <svg
@@ -282,20 +440,7 @@ export default function PitStop5ViewSchematic({
               <rect x="164" y="112" width="18" height="24" rx="4" fill="#27272A" stroke="#18181B" strokeWidth="1.5" />
             </svg>
 
-            {pins
-              .filter((p) => p.view === "rear")
-              .map((p) => (
-                <div
-                  key={p.id}
-                  style={{ left: `${p.x}%`, top: `${p.y}%` }}
-                  className="absolute -translate-x-1/2 -translate-y-1/2 flex items-center justify-center pointer-events-auto"
-                  title={p.note}
-                >
-                  <span className="w-5 h-5 rounded-full bg-orange-600 text-white font-black text-[10px] flex items-center justify-center shadow-md border-2 border-white animate-bounce-subtle">
-                    {pins.indexOf(p) + 1}
-                  </span>
-                </div>
-              ))}
+            {renderPinsForView("rear")}
           </div>
         </div>
 
@@ -306,7 +451,7 @@ export default function PitStop5ViewSchematic({
               <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />
               4. Driver Side Profile
             </span>
-            {!readOnly && (
+            {canDropNewPin && (
               <span className="text-[9px] font-mono text-stone-400 group-hover:text-orange-600 transition">
                 Tap to pin mark
               </span>
@@ -315,7 +460,7 @@ export default function PitStop5ViewSchematic({
           <div
             onClick={(e) => handleViewClick(e, "driver", "Driver Side Profile")}
             className={`w-full aspect-[2/1] relative flex items-center justify-center ${
-              !readOnly ? "cursor-crosshair" : ""
+              canDropNewPin ? "cursor-crosshair" : ""
             }`}
           >
             <svg
@@ -356,20 +501,7 @@ export default function PitStop5ViewSchematic({
               <path d="M 12 64 L 25 64 L 22 76 L 12 74 Z" fill="#EF4444" stroke="#DC2626" strokeWidth="1" />
             </svg>
 
-            {pins
-              .filter((p) => p.view === "driver")
-              .map((p) => (
-                <div
-                  key={p.id}
-                  style={{ left: `${p.x}%`, top: `${p.y}%` }}
-                  className="absolute -translate-x-1/2 -translate-y-1/2 flex items-center justify-center pointer-events-auto"
-                  title={p.note}
-                >
-                  <span className="w-5 h-5 rounded-full bg-orange-600 text-white font-black text-[10px] flex items-center justify-center shadow-md border-2 border-white animate-bounce-subtle">
-                    {pins.indexOf(p) + 1}
-                  </span>
-                </div>
-              ))}
+            {renderPinsForView("driver")}
           </div>
         </div>
 
@@ -380,7 +512,7 @@ export default function PitStop5ViewSchematic({
               <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />
               5. Top Aerial View (Roof, Bonnet &amp; Boot)
             </span>
-            {!readOnly && (
+            {canDropNewPin && (
               <span className="text-[9px] font-mono text-stone-400 group-hover:text-orange-600 transition">
                 Tap to pin mark
               </span>
@@ -389,7 +521,7 @@ export default function PitStop5ViewSchematic({
           <div
             onClick={(e) => handleViewClick(e, "aerial", "Top Aerial View")}
             className={`w-full max-w-[420px] aspect-[2.4/1] relative flex items-center justify-center ${
-              !readOnly ? "cursor-crosshair" : ""
+              canDropNewPin ? "cursor-crosshair" : ""
             }`}
           >
             <svg
@@ -426,36 +558,40 @@ export default function PitStop5ViewSchematic({
               <rect x="88" y="100" width="10" height="8" rx="2" fill="#71717A" stroke="#18181B" strokeWidth="1" />
             </svg>
 
-            {pins
-              .filter((p) => p.view === "aerial")
-              .map((p) => (
-                <div
-                  key={p.id}
-                  style={{ left: `${p.x}%`, top: `${p.y}%` }}
-                  className="absolute -translate-x-1/2 -translate-y-1/2 flex items-center justify-center pointer-events-auto"
-                  title={p.note}
-                >
-                  <span className="w-5 h-5 rounded-full bg-orange-600 text-white font-black text-[10px] flex items-center justify-center shadow-md border-2 border-white animate-bounce-subtle">
-                    {pins.indexOf(p) + 1}
-                  </span>
-                </div>
-              ))}
+            {renderPinsForView("aerial")}
           </div>
         </div>
       </div>
 
-      {/* Pin Description Prompt Modal */}
+      {/* New Pin Creation Modal (with Optional Photo Attachment for This Position) */}
       {activePinPrompt && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-xl border border-stone-200 animate-fadeIn">
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setActivePinPrompt(null)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-xl border border-stone-200 animate-fadeIn"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between border-b border-stone-100 pb-2.5">
               <div className="flex items-center gap-2">
-                <span className="w-6 h-6 rounded-full bg-orange-600 text-white text-xs font-bold flex items-center justify-center">
+                <span
+                  className={`w-6 h-6 rounded-full text-white text-xs font-bold flex items-center justify-center ${
+                    effectiveMode === "admin-return-damage" ? "bg-rose-600" : "bg-orange-600"
+                  }`}
+                >
                   {pins.length + 1}
                 </span>
-                <span className="font-bold text-stone-900 text-sm">
-                  Mark on {activePinPrompt.viewLabel}
-                </span>
+                <div>
+                  <span className="font-bold text-stone-900 text-sm block">
+                    {effectiveMode === "admin-return-damage"
+                      ? `Return Damage on ${activePinPrompt.viewLabel}`
+                      : `Mark on ${activePinPrompt.viewLabel}`}
+                  </span>
+                  <span className="text-[10px] font-mono text-stone-400">
+                    Position ({activePinPrompt.x}%, {activePinPrompt.y}%)
+                  </span>
+                </div>
               </div>
               <button
                 type="button"
@@ -468,7 +604,9 @@ export default function PitStop5ViewSchematic({
 
             <div className="space-y-2">
               <label className="text-[11px] font-bold text-stone-700 block">
-                Condition Description:
+                {effectiveMode === "admin-return-damage"
+                  ? "Return Damage Description:"
+                  : "Condition Description:"}
               </label>
               <input
                 type="text"
@@ -482,7 +620,10 @@ export default function PitStop5ViewSchematic({
                 }}
               />
               <div className="flex flex-wrap gap-1.5 pt-1">
-                {["Stone chip", "Light scratch", "Wheel curb scuff", "Clean"].map((sample) => (
+                {(effectiveMode === "admin-return-damage"
+                  ? ["New bumper scratch", "Door dent", "Curbed wheel", "Broken lens"]
+                  : ["Stone chip", "Light scratch", "Wheel curb scuff", "Clean"]
+                ).map((sample) => (
                   <button
                     key={sample}
                     type="button"
@@ -493,6 +634,53 @@ export default function PitStop5ViewSchematic({
                   </button>
                 ))}
               </div>
+            </div>
+
+            {/* Optional Photo for This Exact Pin Position */}
+            <div className="space-y-2 pt-2 border-t border-stone-100">
+              <div className="flex items-center justify-between">
+                <label className="text-[11px] font-bold text-stone-700">
+                  {effectiveMode === "admin-return-damage"
+                    ? "Return Damage Photo (Optional)"
+                    : "Photo at This Position (Optional)"}
+                </label>
+                <input
+                  ref={newPinFileRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0]
+                    if (!file) return
+                    const compressed = await compressPinImageFile(file).catch(() => undefined)
+                    if (compressed) setPromptPhoto(compressed)
+                    if (e.target) e.target.value = ""
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => newPinFileRef.current?.click()}
+                  className="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-800 text-[11px] font-bold cursor-pointer"
+                >
+                  {promptPhoto ? "Replace Photo" : "+ Attach Photo"}
+                </button>
+              </div>
+              {promptPhoto ? (
+                <div className="relative rounded-lg overflow-hidden border border-stone-200 aspect-[16/9] bg-stone-100">
+                  <img src={promptPhoto} alt="Pin Preview" className="w-full h-full object-cover" />
+                  <button
+                    type="button"
+                    onClick={() => setPromptPhoto(undefined)}
+                    className="absolute top-1.5 right-1.5 px-2 py-0.5 rounded bg-black/70 text-white text-[10px] font-bold cursor-pointer"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ) : (
+                <p className="text-[10px] text-stone-400">
+                  Adding a photo is optional and based on customer / admin preference.
+                </p>
+              )}
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-stone-100">
@@ -506,11 +694,316 @@ export default function PitStop5ViewSchematic({
               <button
                 type="button"
                 onClick={handleSavePin}
-                className="px-4 py-1.5 text-xs bg-orange-600 hover:bg-orange-700 text-white font-bold rounded-lg shadow-xs cursor-pointer"
+                className={`px-4 py-1.5 text-xs text-white font-bold rounded-lg shadow-xs cursor-pointer ${
+                  effectiveMode === "admin-return-damage"
+                    ? "bg-rose-600 hover:bg-rose-700"
+                    : "bg-orange-600 hover:bg-orange-700"
+                }`}
               >
                 Save Pin
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Existing Pin Inspector / Side-by-Side Before & Return Damage Modal */}
+      {selectedPin && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setSelectedPinId(null)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl border border-stone-200 animate-fadeIn max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-stone-100 pb-2.5">
+              <div className="flex items-center gap-2">
+                <span
+                  className={`w-6 h-6 rounded-full text-white text-xs font-bold flex items-center justify-center ${
+                    selectedPin.damagePhoto || selectedPin.damageNote
+                      ? "bg-rose-600"
+                      : "bg-orange-600"
+                  }`}
+                >
+                  {pins.indexOf(selectedPin) + 1}
+                </span>
+                <div>
+                  <span className="font-bold text-stone-900 text-sm block">
+                    {selectedPin.viewLabel}
+                  </span>
+                  <span className="text-[10px] font-mono text-stone-400">
+                    Pin Position ({selectedPin.x}%, {selectedPin.y}%)
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedPinId(null)}
+                className="text-stone-400 hover:text-stone-600 text-sm font-bold p-1 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Pre-Handover Record Section */}
+            <div className="p-3 rounded-xl bg-stone-50 border border-stone-200/80 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-stone-500">
+                  1. Before Key Handover
+                </span>
+                {!canEditPreHandover && (
+                  <span className="text-[10px] font-mono text-stone-500 bg-white px-1.5 py-0.5 rounded border border-stone-200">
+                    Locked
+                  </span>
+                )}
+              </div>
+
+              {canEditPreHandover ? (
+                <>
+                  <input
+                    type="text"
+                    value={editNoteDraft}
+                    onChange={(e) => setEditNoteDraft(e.target.value)}
+                    className="w-full text-xs px-2.5 py-1.5 bg-white border border-stone-300 rounded-lg"
+                  />
+                  <div className="flex items-center justify-between pt-1">
+                    <span className="text-[11px] font-semibold text-stone-700">
+                      Pre-Handover Photo (Optional)
+                    </span>
+                    <input
+                      ref={editBeforeFileRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0]
+                        if (!file) return
+                        const compressed = await compressPinImageFile(file).catch(() => undefined)
+                        if (compressed) setEditBeforePhotoDraft(compressed)
+                        if (e.target) e.target.value = ""
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => editBeforeFileRef.current?.click()}
+                      className="px-2 py-1 rounded bg-white border border-stone-300 text-[10px] font-bold text-stone-800 hover:bg-stone-100 cursor-pointer"
+                    >
+                      {editBeforePhotoDraft ? "Replace Photo" : "+ Add Photo"}
+                    </button>
+                  </div>
+                  {editBeforePhotoDraft && (
+                    <div className="relative rounded-lg overflow-hidden border border-stone-200 aspect-[16/9] bg-white">
+                      <img
+                        src={editBeforePhotoDraft}
+                        alt="Before Handover"
+                        className="w-full h-full object-cover cursor-pointer"
+                        onClick={() =>
+                          setZoomPhoto({
+                            url: editBeforePhotoDraft,
+                            title: `${selectedPin.viewLabel} — Before Handover`,
+                          })
+                        }
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setEditBeforePhotoDraft(undefined)}
+                        className="absolute top-1.5 right-1.5 px-2 py-0.5 rounded bg-black/70 text-white text-[10px] font-bold cursor-pointer"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  <p className="text-xs font-medium text-stone-800">{selectedPin.note}</p>
+                  {selectedPin.beforePhoto ? (
+                    <div
+                      className="rounded-lg overflow-hidden border border-stone-200 aspect-[16/9] bg-white cursor-pointer"
+                      onClick={() =>
+                        setZoomPhoto({
+                          url: selectedPin.beforePhoto!,
+                          title: `${selectedPin.viewLabel} — Before Handover`,
+                        })
+                      }
+                    >
+                      <img
+                        src={selectedPin.beforePhoto}
+                        alt="Before Handover"
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-stone-400 italic">
+                      No pre-handover photo attached at this position.
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
+
+            {/* Return / Damage Audit Section at the SAME Pin Position */}
+            {(canEditReturnDamage || selectedPin.damagePhoto || selectedPin.damageNote) && (
+              <div className="p-3 rounded-xl bg-rose-50/70 border border-rose-200 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-rose-800">
+                    2. Return Key Inspection &amp; Damage Check
+                  </span>
+                  <span className="text-[10px] font-mono font-bold text-rose-700 bg-white px-1.5 py-0.5 rounded border border-rose-200">
+                    Admin Only
+                  </span>
+                </div>
+
+                {canEditReturnDamage ? (
+                  <>
+                    <p className="text-[10px] text-rose-800/80">
+                      Only attach a return photo if new damage is reported at this position; otherwise leave blank to preserve the pre-handover record.
+                    </p>
+                    <input
+                      type="text"
+                      value={editDamageNoteDraft}
+                      onChange={(e) => setEditDamageNoteDraft(e.target.value)}
+                      placeholder="Optional return damage note (leave blank if no damage)..."
+                      className="w-full text-xs px-2.5 py-1.5 bg-white border border-rose-200 rounded-lg"
+                    />
+                    <div className="flex items-center justify-between pt-1">
+                      <span className="text-[11px] font-semibold text-rose-900">
+                        Return Damage Photo
+                      </span>
+                      <input
+                        ref={editDamageFileRef}
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0]
+                          if (!file) return
+                          const compressed = await compressPinImageFile(file).catch(() => undefined)
+                          if (compressed) setEditDamagePhotoDraft(compressed)
+                          if (e.target) e.target.value = ""
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => editDamageFileRef.current?.click()}
+                        className="px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-bold cursor-pointer"
+                      >
+                        {editDamagePhotoDraft ? "Replace Damage Photo" : "+ Upload Damage Photo"}
+                      </button>
+                    </div>
+                    {editDamagePhotoDraft && (
+                      <div className="relative rounded-lg overflow-hidden border border-rose-200 aspect-[16/9] bg-white">
+                        <img
+                          src={editDamagePhotoDraft}
+                          alt="Return Damage"
+                          className="w-full h-full object-cover cursor-pointer"
+                          onClick={() =>
+                            setZoomPhoto({
+                              url: editDamagePhotoDraft,
+                              title: `${selectedPin.viewLabel} — Return Damage`,
+                            })
+                          }
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setEditDamagePhotoDraft(undefined)}
+                          className="absolute top-1.5 right-1.5 px-2 py-0.5 rounded bg-black/70 text-white text-[10px] font-bold cursor-pointer"
+                        >
+                          Clear Photo
+                        </button>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {selectedPin.damageNote && (
+                      <p className="text-xs font-semibold text-rose-900">
+                        {selectedPin.damageNote}
+                      </p>
+                    )}
+                    {selectedPin.damagePhoto && (
+                      <div
+                        className="rounded-lg overflow-hidden border border-rose-200 aspect-[16/9] bg-white cursor-pointer"
+                        onClick={() =>
+                          setZoomPhoto({
+                            url: selectedPin.damagePhoto!,
+                            title: `${selectedPin.viewLabel} — Return Damage`,
+                          })
+                        }
+                      >
+                        <img
+                          src={selectedPin.damagePhoto}
+                          alt="Return Damage"
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+
+            <div className="flex items-center justify-between pt-2 border-t border-stone-100">
+              {canEditPreHandover && onRemovePin ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onRemovePin(selectedPin.id)
+                    setSelectedPinId(null)
+                  }}
+                  className="px-3 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
+                >
+                  Delete Pin
+                </button>
+              ) : (
+                <span />
+              )}
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedPinId(null)}
+                  className="px-3 py-1.5 text-xs text-stone-600 font-semibold hover:bg-stone-100 rounded-lg cursor-pointer"
+                >
+                  Close
+                </button>
+                {(canEditPreHandover || canEditReturnDamage) && onUpdatePin && (
+                  <button
+                    type="button"
+                    onClick={handleSavePinEdits}
+                    className="px-4 py-1.5 text-xs bg-stone-900 hover:bg-black text-white font-bold rounded-lg shadow-xs cursor-pointer"
+                  >
+                    Save Changes
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Photo Lightbox */}
+      {zoomPhoto && (
+        <div
+          className="fixed inset-0 z-[60] bg-black/85 flex items-center justify-center p-4"
+          onClick={() => setZoomPhoto(null)}
+        >
+          <div className="max-w-2xl w-full space-y-2" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between text-white text-xs">
+              <span className="font-bold">{zoomPhoto.title}</span>
+              <button
+                type="button"
+                onClick={() => setZoomPhoto(null)}
+                className="px-2.5 py-1 bg-white/10 hover:bg-white/20 rounded-lg font-bold cursor-pointer"
+              >
+                Close ✕
+              </button>
+            </div>
+            <img
+              src={zoomPhoto.url}
+              alt={zoomPhoto.title}
+              className="w-full max-h-[75vh] object-contain rounded-xl bg-black"
+            />
           </div>
         </div>
       )}
@@ -521,37 +1014,86 @@ export default function PitStop5ViewSchematic({
           <div className="flex items-center justify-between border-b border-orange-100 pb-1.5">
             <span className="font-bold text-stone-900 font-heading text-xs flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-orange-500" />
-              Recorded Pre-Rental Condition Marks ({pins.length})
+              Recorded Condition &amp; Damage Pins ({pins.length})
             </span>
             <span className="text-[10px] font-mono text-stone-500">
-              Clause 2: Fair Wear &amp; Tear
+              Clause 2: Tap pin to inspect / compare photos
             </span>
           </div>
           <div className="space-y-1.5">
-            {pins.map((p, idx) => (
-              <div
-                key={p.id}
-                className="flex items-center justify-between bg-white px-2.5 py-1.5 rounded-lg border border-orange-100 text-[11px]"
-              >
-                <div className="flex items-center gap-2">
-                  <span className="w-4 h-4 rounded-full bg-orange-600 text-white text-[9px] font-bold flex items-center justify-center shrink-0">
-                    {idx + 1}
-                  </span>
-                  <span className="font-bold text-stone-800">{p.viewLabel}:</span>
-                  <span className="text-stone-600">{p.note}</span>
+            {pins.map((p, idx) => {
+              const hasDmg = Boolean(p.damagePhoto || p.damageNote)
+              return (
+                <div
+                  key={p.id}
+                  onClick={() => openPinInspector(p)}
+                  className={`flex items-center justify-between gap-2 bg-white px-2.5 py-2 rounded-lg border text-[11px] cursor-pointer transition hover:border-orange-300 ${
+                    hasDmg ? "border-rose-200 bg-rose-50/30" : "border-orange-100"
+                  }`}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className={`w-5 h-5 rounded-full text-white text-[9px] font-bold flex items-center justify-center shrink-0 ${
+                        hasDmg ? "bg-rose-600" : "bg-orange-600"
+                      }`}
+                    >
+                      {idx + 1}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-bold text-stone-800">{p.viewLabel}:</span>
+                        <span className="text-stone-600 truncate">{p.note}</span>
+                      </div>
+                      {hasDmg && (
+                        <div className="text-[10px] font-semibold text-rose-700 mt-0.5">
+                          Return Damage: {p.damageNote || "Photo logged by Admin"}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {p.beforePhoto && (
+                      <img
+                        src={p.beforePhoto}
+                        alt="Before"
+                        className="w-8 h-8 rounded object-cover border border-stone-200"
+                        title="Before Handover Photo"
+                      />
+                    )}
+                    {p.damagePhoto && (
+                      <img
+                        src={p.damagePhoto}
+                        alt="Return Damage"
+                        className="w-8 h-8 rounded object-cover border-2 border-rose-400"
+                        title="Return Damage Photo"
+                      />
+                    )}
+                    <span className="text-[10px] font-bold text-stone-500 px-1.5 py-0.5 bg-stone-100 rounded">
+                      {canEditReturnDamage
+                        ? hasDmg
+                          ? "Edit"
+                          : "+ Damage"
+                        : canEditPreHandover
+                        ? "Edit"
+                        : "View"}
+                    </span>
+                    {canEditPreHandover && onRemovePin && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          onRemovePin(p.id)
+                        }}
+                        className="text-stone-400 hover:text-red-600 p-1 cursor-pointer transition text-xs"
+                        title="Remove Pin"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
                 </div>
-                {!readOnly && onRemovePin && (
-                  <button
-                    type="button"
-                    onClick={() => onRemovePin(p.id)}
-                    className="text-stone-400 hover:text-red-600 p-1 cursor-pointer transition text-xs"
-                    title="Remove Pin"
-                  >
-                    ✕
-                  </button>
-                )}
-              </div>
-            ))}
+              )
+            })}
           </div>
         </div>
       )}

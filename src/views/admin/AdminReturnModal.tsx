@@ -1,6 +1,7 @@
 import React, { useState } from "react"
-import type { BookingRecord, Car } from "../../types"
+import type { BookingRecord, Car, ConditionPin } from "../../types"
 import { CheckIcon, AlertTriangleIcon } from "../../components/Icons"
+import PitStop5ViewSchematic from "../../components/contract/PitStop5ViewSchematic"
 
 interface AdminReturnModalProps {
   booking: BookingRecord
@@ -15,6 +16,7 @@ interface AdminReturnModalProps {
     damageLocation: string
     damageNotes: string
     inspectionNotes: string
+    conditionPins?: ConditionPin[]
   }) => Promise<void>
   onClose: () => void
 }
@@ -35,6 +37,12 @@ export default function AdminReturnModal({
   const [damageLocation, setDamageLocation] = useState<string>("Rear Bumper")
   const [damageNotes, setDamageNotes] = useState<string>("")
   const [inspectionNotes, setInspectionNotes] = useState<string>("")
+  const [conditionPins, setConditionPins] = useState<ConditionPin[]>(
+    booking.conditionPins || []
+  )
+  const [showReturnSchematic, setShowReturnSchematic] = useState<boolean>(
+    Boolean(booking.conditionPins && booking.conditionPins.length > 0)
+  )
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -42,7 +50,7 @@ export default function AdminReturnModal({
     `${booking.customer?.firstName || ""} ${booking.customer?.lastName || ""}`.trim() ||
     "Valued Customer"
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleConfirm = async (e: React.FormEvent) => {
     e.preventDefault()
     const num = parseInt(odometerIn.replace(/,/g, ""), 10)
     if (isNaN(num) || num < 0) {
@@ -68,6 +76,7 @@ export default function AdminReturnModal({
         damageLocation: damageFound ? damageLocation : "",
         damageNotes: damageFound ? damageNotes.trim() : "",
         inspectionNotes: inspectionNotes.trim(),
+        conditionPins,
       })
     } catch (err: any) {
       setError(err?.message || "Failed to complete return audit.")
@@ -81,7 +90,7 @@ export default function AdminReturnModal({
       aria-modal="true"
       className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-fadeIn"
     >
-      <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-stone-200 space-y-4 my-auto max-h-[92vh] overflow-y-auto">
+      <div className="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-stone-200 space-y-4 my-auto max-h-[92vh] overflow-y-auto">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-stone-100 pb-3">
           <div className="flex items-center gap-2.5">
@@ -139,7 +148,7 @@ export default function AdminReturnModal({
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleConfirm} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">
@@ -274,21 +283,82 @@ export default function AdminReturnModal({
                   className="w-full p-2.5 text-xs bg-white rounded-lg border border-rose-300 text-stone-900 focus:outline-none focus:ring-1 focus:ring-rose-500"
                 />
               </div>
+
+              {/* 5-View Pin Damage Photo Audit on Existing/New Pin Positions */}
+              <div className="pt-2 border-t border-rose-200/80 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-rose-900">
+                    5-View Pin Return Damage Photos (Optional)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowReturnSchematic((prev) => !prev)}
+                    className="px-2.5 py-1 rounded-lg bg-white border border-rose-300 text-[11px] font-bold text-rose-800 hover:bg-rose-100 cursor-pointer"
+                  >
+                    {showReturnSchematic ? "Hide 5-View Diagram" : "Open 5-View Diagram"}
+                  </button>
+                </div>
+                {showReturnSchematic && (
+                  <PitStop5ViewSchematic
+                    pins={conditionPins}
+                    mode="admin-return-damage"
+                    actorRole="admin"
+                    onAddPin={(pin) => setConditionPins((prev) => [...prev, pin])}
+                    onUpdatePin={(updated) =>
+                      setConditionPins((prev) =>
+                        prev.map((p) => (p.id === updated.id ? updated : p))
+                      )
+                    }
+                  />
+                )}
+              </div>
             </div>
           )}
 
           {!damageFound && (
-            <div>
-              <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">
-                Final Audit Notes (Optional)
-              </label>
-              <input
-                type="text"
-                value={inspectionNotes}
-                onChange={(e) => setInspectionNotes(e.target.value)}
-                placeholder="Vehicle checked and returned in good condition"
-                className="w-full h-9 px-3 text-xs bg-stone-50 rounded-lg border border-stone-200 text-stone-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-stone-400"
-              />
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">
+                  Final Audit Notes (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={inspectionNotes}
+                  onChange={(e) => setInspectionNotes(e.target.value)}
+                  placeholder="Vehicle checked and returned in good condition"
+                  className="w-full h-9 px-3 text-xs bg-stone-50 rounded-lg border border-stone-200 text-stone-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-stone-400"
+                />
+              </div>
+
+              {conditionPins.length > 0 && (
+                <div className="p-3 rounded-xl bg-stone-50 border border-stone-200 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-stone-700">
+                      Compare Pre-Handover 5-View Pins ({conditionPins.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowReturnSchematic((prev) => !prev)}
+                      className="text-[11px] font-bold text-orange-600 hover:underline cursor-pointer"
+                    >
+                      {showReturnSchematic ? "Hide Diagram" : "Verify Pins Clean"}
+                    </button>
+                  </div>
+                  {showReturnSchematic && (
+                    <PitStop5ViewSchematic
+                      pins={conditionPins}
+                      mode="admin-return-damage"
+                      actorRole="admin"
+                      onAddPin={(pin) => setConditionPins((prev) => [...prev, pin])}
+                      onUpdatePin={(updated) =>
+                        setConditionPins((prev) =>
+                          prev.map((p) => (p.id === updated.id ? updated : p))
+                        )
+                      }
+                    />
+                  )}
+                </div>
+              )}
             </div>
           )}
 

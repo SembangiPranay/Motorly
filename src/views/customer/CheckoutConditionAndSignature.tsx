@@ -21,6 +21,8 @@ export default function CheckoutConditionAndSignature({
   conditionNotes = "",
   setConditionNotes,
   onOpenLegalModal,
+  conditionPins = [],
+  setConditionPins,
 }: CheckoutConditionAndSignatureProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const uploadInputRef = useRef<HTMLInputElement>(null)
@@ -193,12 +195,12 @@ export default function CheckoutConditionAndSignature({
             Official Pre-Rental Condition Inspection Notice (At Key Handover)
           </p>
           <p className="text-[11px] text-amber-800/90 leading-relaxed">
-            Before receiving your keys at our Mgarr garage bay (or delivery location), our station manager conducts a joint walkaround inspection and captures high-resolution vehicle departure photos. Under <strong>Clause 2</strong>, normal fair wear &amp; tear is fully excepted. You do not need to take photos now.
+            Before receiving your keys, you or our Mgarr station manager can optionally tap any position on the 5-view diagram below to mark pre-existing marks and attach an optional photo. Once keys are handed over, pre-rental photos lock and only Admin can log return damage if reported. Under <strong>Clause 2</strong>, fair wear &amp; tear is excepted.
           </p>
         </div>
       </div>
 
-      {/* 5-View Technical Diagram (Read-Only Baseline Reference) */}
+      {/* 5-View Technical Diagram (Interactive Optional Pre-Handover Pinning & Photo per Pin) */}
       <div className="bg-stone-50/70 border border-stone-200/80 rounded-xl p-3.5 sm:p-5 space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -212,10 +214,19 @@ export default function CheckoutConditionAndSignature({
           </span>
         </div>
 
-        {/* 5-View Schematic Baseline Grid (Read-only for customer booking) */}
         <PitStop5ViewSchematic
-          pins={[]}
-          readOnly={true}
+          pins={conditionPins}
+          mode="pre-handover"
+          actorRole="customer"
+          onAddPin={(pin) => setConditionPins?.([...conditionPins, pin])}
+          onUpdatePin={(updated) =>
+            setConditionPins?.(
+              conditionPins.map((p) => (p.id === updated.id ? updated : p))
+            )
+          }
+          onRemovePin={(id) =>
+            setConditionPins?.(conditionPins.filter((p) => p.id !== id))
+          }
         />
 
         {/* Condition Check Confirmation */}

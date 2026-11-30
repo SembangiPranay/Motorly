@@ -186,6 +186,12 @@ export interface ConditionPin {
   x: number // percentage 0 - 100
   y: number // percentage 0 - 100
   note: string
+  beforePhoto?: string
+  addedBy?: "customer" | "admin"
+  createdAt?: string
+  damagePhoto?: string
+  damageNote?: string
+  damageReportedAt?: string
 }
 
 export interface BookingRecord {

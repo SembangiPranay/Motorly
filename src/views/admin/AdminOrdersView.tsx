@@ -31,7 +31,7 @@ interface AdminOrdersViewProps {
   onViewBookingDetails?: (booking: BookingRecord) => void
 }
 
-type FilterTab = "all" | "pending" | "pickups" | "active" | "returns" | "completed"
+type FilterTab = "all" | "pending" | "extensions" | "pickups" | "active" | "returns" | "completed"
 
 const getCustomerFullName = (b: BookingRecord) => {
   const first = b.customer?.firstName || ""
@@ -129,12 +129,36 @@ export default function AdminOrdersView({
     return bookings.filter((b) => (b.status || "").toLowerCase().includes("completed"))
   }, [bookings])
 
+  const pendingExtensionRequests = useMemo(() => {
+    return bookings.filter((b) => {
+      const ext = (b.extensionStatus || "").toLowerCase()
+      return ext === "requested" || ext === "pending" || ext === "quoted"
+    })
+  }, [bookings])
+
+  const allExtensionBookings = useMemo(() => {
+    const active: BookingRecord[] = []
+    const other: BookingRecord[] = []
+    bookings.forEach((b) => {
+      const ext = (b.extensionStatus || "").toLowerCase()
+      if (!ext || ext === "none") return
+      if (ext === "requested" || ext === "pending" || ext === "quoted") {
+        active.push(b)
+      } else {
+        other.push(b)
+      }
+    })
+    return [...active, ...other]
+  }, [bookings])
+
   // Filtered list based on active filter tab & search query
   const filteredBookings = useMemo(() => {
     let list = bookings
 
     if (filterTab === "pending") {
       list = pendingRequests
+    } else if (filterTab === "extensions") {
+      list = allExtensionBookings
     } else if (filterTab === "pickups") {
       list = readyForPickup
     } else if (filterTab === "active") {
@@ -166,6 +190,7 @@ export default function AdminOrdersView({
     bookings,
     filterTab,
     pendingRequests,
+    allExtensionBookings,
     readyForPickup,
     activeRentals,
     returnsDue,
@@ -196,7 +221,42 @@ export default function AdminOrdersView({
 
   return (
     <div className="space-y-6">
-      {/* Top Banner Alert - Isolated to Main Dashboard */}
+      {/* Separated Banner Alert: Extra-Day / Add-On Extension Queue */}
+      {pendingExtensionRequests.length > 0 && (
+        <div
+          data-testid="orders-extension-banner"
+          className="bg-indigo-50 border-2 border-indigo-300 rounded-xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs"
+        >
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0">
+              <ClockIcon size={18} />
+            </div>
+            <div>
+              <div className="text-xs font-black text-indigo-950 uppercase tracking-wide flex flex-wrap items-center gap-2">
+                <span>
+                  {pendingExtensionRequests.length} Extra-Day Extension Add-On Request
+                  {pendingExtensionRequests.length > 1 ? "s" : ""}
+                </span>
+                <span className="px-2 py-0.5 rounded text-[10px] bg-indigo-600 text-white font-black">
+                  Separate Add-On Queue
+                </span>
+              </div>
+              <p className="text-xs text-indigo-800 mt-0.5">
+                Existing renters are requesting extra rental duration beyond their scheduled return date.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setFilterTab("extensions")}
+            className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition shadow-2xs shrink-0 cursor-pointer"
+          >
+            View Extension Requests →
+          </button>
+        </div>
+      )}
+
+      {/* Top Banner Alert - Isolated to Normal Bookings */}
       {!isAlertDismissed && pendingRequests.length > 0 && (
         <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
           <div className="flex items-center gap-3">
@@ -306,11 +366,12 @@ export default function AdminOrdersView({
         {/* Filter Pills */}
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           {[
-            { id: "all" as FilterTab, label: "All Bookings", count: bookings.length },
-            { id: "pending" as FilterTab, label: "Needs Clearance", count: pendingRequests.length },
-            { id: "pickups" as FilterTab, label: "Give Keys", count: readyForPickup.length },
-            { id: "active" as FilterTab, label: "Active Rentals", count: activeRentals.length },
-            { id: "completed" as FilterTab, label: "Completed", count: completedTrips.length },
+            { id: "all" as FilterTab, label: "All Bookings", count: bookings.length, accent: false },
+            { id: "pending" as FilterTab, label: "Needs Clearance", count: pendingRequests.length, accent: false },
+            { id: "extensions" as FilterTab, label: "Extension Requests", count: pendingExtensionRequests.length || allExtensionBookings.length, accent: true },
+            { id: "pickups" as FilterTab, label: "Give Keys", count: readyForPickup.length, accent: false },
+            { id: "active" as FilterTab, label: "Active Rentals", count: activeRentals.length, accent: false },
+            { id: "completed" as FilterTab, label: "Completed", count: completedTrips.length, accent: false },
           ].map((tab) => {
             const isActive = filterTab === tab.id
             return (
@@ -318,16 +379,24 @@ export default function AdminOrdersView({
                 key={tab.id}
                 type="button"
                 onClick={() => setFilterTab(tab.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 whitespace-nowrap ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
                   isActive
-                    ? "bg-stone-900 text-white shadow-2xs"
-                    : "bg-white text-stone-600 hover:bg-stone-100 border border-stone-200"
+                    ? tab.accent
+                      ? "bg-indigo-600 text-white shadow-2xs"
+                      : "bg-stone-900 text-white shadow-2xs"
+                    : tab.accent && pendingExtensionRequests.length > 0
+                      ? "bg-indigo-50 text-indigo-900 hover:bg-indigo-100 border border-indigo-300"
+                      : "bg-white text-stone-600 hover:bg-stone-100 border border-stone-200"
                 }`}
               >
                 <span>{tab.label}</span>
                 <span
                   className={`px-1.5 py-0.2 rounded-full text-[10px] ${
-                    isActive ? "bg-stone-700 text-stone-200" : "bg-stone-100 text-stone-600"
+                    isActive
+                      ? "bg-black/25 text-white"
+                      : tab.accent && pendingExtensionRequests.length > 0
+                        ? "bg-indigo-600 text-white"
+                        : "bg-stone-100 text-stone-600"
                   }`}
                 >
                   {tab.count}
@@ -540,16 +609,25 @@ export default function AdminOrdersView({
                         )}
                         {(b.extensionStatus === "Requested" || b.extensionStatus === "Pending") && (
                           <div className="mt-1">
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300 whitespace-nowrap">
-                              +{b.extensionRequest?.extraDuration ?? 1} {b.extensionRequest?.unit ?? "days"} Ext. Req
-                            </span>
+                            <button
+                              type="button"
+                              onClick={() => onViewBookingDetails?.(b)}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black bg-indigo-600 text-white shadow-2xs hover:bg-indigo-700 whitespace-nowrap cursor-pointer"
+                              title="Click to review & approve or quote extension add-on"
+                            >
+                              ADD-ON EXTENSION: +{b.extensionRequest?.extraDuration ?? 1} {b.extensionRequest?.unit ?? "days"} ↗
+                            </button>
                           </div>
                         )}
                         {b.extensionStatus === "Quoted" && (
                           <div className="mt-1">
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-blue-100 text-blue-800 border border-blue-200 whitespace-nowrap">
-                              Ext. Quoted
-                            </span>
+                            <button
+                              type="button"
+                              onClick={() => onViewBookingDetails?.(b)}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-blue-100 text-blue-800 border border-blue-200 whitespace-nowrap cursor-pointer"
+                            >
+                              Ext. Quoted ↗
+                            </button>
                           </div>
                         )}
                       </td>

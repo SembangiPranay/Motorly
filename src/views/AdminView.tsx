@@ -7,6 +7,7 @@ import type {
   PromoCode,
   AdminCustomerRecord,
   MaintenanceLog,
+  ConditionPin,
 } from "../types"
 import { api } from "../services/api"
 
@@ -262,13 +263,17 @@ export default function AdminView({
   const notificationsCount = useMemo(() => {
     return bookings.filter((b) => {
       const s = String(b.status || "").toLowerCase()
+      const ext = String(b.extensionStatus || "").toLowerCase()
       return (
         s.includes("pending") ||
         s.includes("advance") ||
         s.includes("assigned") ||
         s.includes("approved") ||
         s.includes("checked out") ||
-        s.includes("checked_out")
+        s.includes("checked_out") ||
+        ext === "requested" ||
+        ext === "pending" ||
+        ext === "quoted"
       )
     }).length
   }, [bookings])
@@ -390,6 +395,7 @@ export default function AdminView({
     damageLocation: string
     damageNotes: string
     inspectionNotes: string
+    conditionPins?: ConditionPin[]
   }) => {
     if (!activeReturnBooking) return
     const bookingId = activeReturnBooking.id
@@ -405,6 +411,7 @@ export default function AdminView({
       damageLocation: data.damageLocation,
       damageNotes: data.damageNotes,
       inspectionNotes: data.inspectionNotes,
+      conditionPins: data.conditionPins,
       staffSign: "Garage Inspection Lead",
     })
 
@@ -697,6 +704,12 @@ export default function AdminView({
                   onOpenReturn={(b) => setActiveReturnBooking(b)}
                   onOpenInvoice={(b) => setActiveInvoiceBooking(b)}
                   onViewBookingDetails={(b) => setSelectedBookingDetailId(b.id)}
+                  onUpdateBooking={(updated) => {
+                    setBookings((prev) =>
+                      prev.map((b) => (b.id === updated.id ? updated : b))
+                    )
+                  }}
+                  onShowToast={showToast}
                 />
               )}
 

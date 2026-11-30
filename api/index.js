@@ -57207,7 +57207,7 @@ app.post("/api/bookings/:id/decline-extension", optionalAuth, async (req, res) =
 });
 app.post("/api/bookings/:id/return-inspection", requireAdmin, async (req, res) => {
 	const bookingId = req.params.id;
-	const { odometerIn, fuelIn, damageFound, cleanlinessPass, inspectionPassed, staffSign, inspectionNotes, damageNotes, damageSeverity, damageLocation, damagePhotos, damageFee } = req.body;
+	const { odometerIn, fuelIn, damageFound, cleanlinessPass, inspectionPassed, staffSign, inspectionNotes, damageNotes, damageSeverity, damageLocation, damagePhotos, damageFee, conditionPins } = req.body;
 	const booking = await db.prepare("SELECT * FROM bookings WHERE id = ?").get(bookingId);
 	if (!booking) return res.status(404).json({ error: "Booking not found." });
 	if (booking.status === "Completed") return res.status(200).json({
@@ -57216,6 +57216,7 @@ app.post("/api/bookings/:id/return-inspection", requireAdmin, async (req, res) =
 		booking: formatBookingRow(booking)
 	});
 	if (booking.status !== "Checked Out") return res.status(400).json({ error: `Illegal state transition: Cannot perform return inspection on booking ${bookingId} with status "${booking.status}". Booking must be in "Checked Out" status.` });
+	const pinDamagePhotos = Array.isArray(conditionPins) ? conditionPins.map((p) => p?.damagePhoto).filter((img) => typeof img === "string" && img.length > 0) : [];
 	const nowIso = (/* @__PURE__ */ new Date()).toISOString();
 	const isDamage = Boolean(damageFound);
 	const checklistInObj = {
@@ -57226,7 +57227,7 @@ app.post("/api/bookings/:id/return-inspection", requireAdmin, async (req, res) =
 		damageNotes: damageNotes || inspectionNotes || "",
 		damageSeverity: damageSeverity || (isDamage ? "Minor Cosmetic" : ""),
 		damageLocation: damageLocation || (isDamage ? "Exterior Panel" : ""),
-		damagePhotos: Array.isArray(damagePhotos) ? damagePhotos.filter(Boolean) : [],
+		damagePhotos: [...Array.isArray(damagePhotos) ? damagePhotos.filter(Boolean) : [], ...pinDamagePhotos],
 		damageFee: Number(damageFee) || 0,
 		cleanlinessPass: Boolean(cleanlinessPass !== false),
 		cleanlinessPassed: Boolean(cleanlinessPass !== false),
@@ -57239,6 +57240,7 @@ app.post("/api/bookings/:id/return-inspection", requireAdmin, async (req, res) =
 	const feeToAdd = Number(checklistInObj.damageFee) || 0;
 	const currentTotal = Number(booking.total_amount) || 0;
 	const newTotal = Number((currentTotal + feeToAdd).toFixed(2));
+	const pinsJson = Array.isArray(conditionPins) ? JSON.stringify(conditionPins) : null;
 	await db.prepare(`
     UPDATE bookings SET
       status = 'Completed',
@@ -57247,9 +57249,10 @@ app.post("/api/bookings/:id/return-inspection", requireAdmin, async (req, res) =
       fuel_level_in = ?,
       inspection_notes = ?,
       inspection_passed = 1,
-      total_amount = ?
+      total_amount = ?,
+      condition_pins = COALESCE(?, condition_pins)
     WHERE id = ?
-  `).run(JSON.stringify(checklistInObj), checklistInObj.odometerIn, checklistInObj.fuelIn, finalNotes, newTotal, bookingId);
+  `).run(JSON.stringify(checklistInObj), checklistInObj.odometerIn, checklistInObj.fuelIn, finalNotes, newTotal, pinsJson, bookingId);
 	if (booking.matched_car_id) {
 		let nextCarStatus = "Available";
 		if (isDamage) nextCarStatus = "Maintenance";
@@ -57266,6 +57269,46 @@ app.post("/api/bookings/:id/return-inspection", requireAdmin, async (req, res) =
 		success: true,
 		message: `Inspection passed! Ride completed and booking ${bookingId} finalized.`,
 		booking: formatBookingRow(updatedBooking)
+	});
+});
+app.patch("/api/bookings/:id/condition-pins", requireAdmin, async (req, res) => {
+	const bookingId = req.params.id;
+	const { conditionPins } = req.body;
+	if (!Array.isArray(conditionPins)) return res.status(400).json({ error: "conditionPins array is required." });
+	const booking = await db.prepare("SELECT * FROM bookings WHERE id = ?").get(bookingId);
+	if (!booking) return res.status(404).json({ error: "Booking not found." });
+	if (booking.status === "Cancelled") return res.status(400).json({ error: "Cannot modify condition pins on a cancelled booking." });
+	const isPostHandover = booking.status === "Checked Out" || booking.status === "Completed" || Boolean(booking.keys_handed_at);
+	let sanitizedPins = conditionPins;
+	if (isPostHandover) {
+		let existingPins = [];
+		try {
+			existingPins = booking.condition_pins ? JSON.parse(booking.condition_pins) : [];
+		} catch {
+			existingPins = [];
+		}
+		const existingById = new Map(existingPins.map((p) => [p.id, p]));
+		sanitizedPins = conditionPins.map((incoming) => {
+			const orig = existingById.get(incoming.id);
+			if (orig) return {
+				...orig,
+				damagePhoto: incoming.damagePhoto || void 0,
+				damageNote: incoming.damageNote || void 0,
+				damageReportedAt: incoming.damagePhoto || incoming.damageNote ? incoming.damageReportedAt || (/* @__PURE__ */ new Date()).toISOString() : void 0
+			};
+			return {
+				...incoming,
+				beforePhoto: void 0,
+				addedBy: "admin",
+				note: incoming.note || "Added during post-handover inspection"
+			};
+		});
+	}
+	await db.prepare("UPDATE bookings SET condition_pins = ? WHERE id = ?").run(JSON.stringify(sanitizedPins), bookingId);
+	const updated = await db.prepare("SELECT * FROM bookings WHERE id = ?").get(bookingId);
+	return res.json({
+		success: true,
+		booking: formatBookingRow(updated)
 	});
 });
 app.post("/api/bookings/:id/mate", requireAdmin, async (req, res) => {

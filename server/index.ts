@@ -4007,6 +4007,7 @@ app.post(
       damageLocation,
       damagePhotos,
       damageFee,
+      conditionPins,
     } = req.body
 
     const booking = (await db
@@ -4032,6 +4033,12 @@ app.post(
       })
     }
 
+    const pinDamagePhotos = Array.isArray(conditionPins)
+      ? conditionPins
+          .map((p: any) => p?.damagePhoto)
+          .filter((img: any) => typeof img === "string" && img.length > 0)
+      : []
+
     const nowIso = new Date().toISOString()
     const isDamage = Boolean(damageFound)
     const checklistInObj = {
@@ -4042,9 +4049,10 @@ app.post(
       damageNotes: damageNotes || inspectionNotes || "",
       damageSeverity: damageSeverity || (isDamage ? "Minor Cosmetic" : ""),
       damageLocation: damageLocation || (isDamage ? "Exterior Panel" : ""),
-      damagePhotos: Array.isArray(damagePhotos)
-        ? damagePhotos.filter(Boolean)
-        : [],
+      damagePhotos: [
+        ...(Array.isArray(damagePhotos) ? damagePhotos.filter(Boolean) : []),
+        ...pinDamagePhotos,
+      ],
       damageFee: Number(damageFee) || 0,
       cleanlinessPass: Boolean(cleanlinessPass !== false),
       cleanlinessPassed: Boolean(cleanlinessPass !== false),
@@ -4062,6 +4070,7 @@ app.post(
     const feeToAdd = Number(checklistInObj.damageFee) || 0
     const currentTotal = Number(booking.total_amount) || 0
     const newTotal = Number((currentTotal + feeToAdd).toFixed(2))
+    const pinsJson = Array.isArray(conditionPins) ? JSON.stringify(conditionPins) : null
 
     // Update booking: status = Completed only after inspection passes!
     await db
@@ -4073,7 +4082,8 @@ app.post(
       fuel_level_in = ?,
       inspection_notes = ?,
       inspection_passed = 1,
-      total_amount = ?
+      total_amount = ?,
+      condition_pins = COALESCE(?, condition_pins)
     WHERE id = ?
   `)
       .run(
@@ -4082,6 +4092,7 @@ app.post(
         checklistInObj.fuelIn,
         finalNotes,
         newTotal,
+        pinsJson,
         bookingId,
       )
 
@@ -4120,6 +4131,77 @@ app.post(
     })
   },
 )
+
+// PATCH Update Condition Pins & Pin Photos (Admin pre-handover optional photo OR post-handover return damage audit only)
+app.patch("/api/bookings/:id/condition-pins", requireAdmin, async (req, res) => {
+  const bookingId = req.params.id
+  const { conditionPins } = req.body
+
+  if (!Array.isArray(conditionPins)) {
+    return res.status(400).json({ error: "conditionPins array is required." })
+  }
+
+  const booking = (await db
+    .prepare("SELECT * FROM bookings WHERE id = ?")
+    .get(bookingId)) as any
+  if (!booking) {
+    return res.status(404).json({ error: "Booking not found." })
+  }
+
+  if (booking.status === "Cancelled") {
+    return res.status(400).json({
+      error: "Cannot modify condition pins on a cancelled booking.",
+    })
+  }
+
+  // After key handover (Checked Out / Completed), preserve pre-handover pins & photos immutable; only allow adding/updating return damage fields
+  const isPostHandover =
+    booking.status === "Checked Out" ||
+    booking.status === "Completed" ||
+    Boolean(booking.keys_handed_at)
+
+  let sanitizedPins = conditionPins
+  if (isPostHandover) {
+    let existingPins: any[] = []
+    try {
+      existingPins = booking.condition_pins ? JSON.parse(booking.condition_pins) : []
+    } catch {
+      existingPins = []
+    }
+    const existingById = new Map(existingPins.map((p: any) => [p.id, p]))
+    sanitizedPins = conditionPins.map((incoming: any) => {
+      const orig = existingById.get(incoming.id)
+      if (orig) {
+        return {
+          ...orig,
+          damagePhoto: incoming.damagePhoto || undefined,
+          damageNote: incoming.damageNote || undefined,
+          damageReportedAt:
+            incoming.damagePhoto || incoming.damageNote
+              ? incoming.damageReportedAt || new Date().toISOString()
+              : undefined,
+        }
+      }
+      // New pin added post-handover by admin is return-damage only
+      return {
+        ...incoming,
+        beforePhoto: undefined,
+        addedBy: "admin",
+        note: incoming.note || "Added during post-handover inspection",
+      }
+    })
+  }
+
+  await db
+    .prepare("UPDATE bookings SET condition_pins = ? WHERE id = ?")
+    .run(JSON.stringify(sanitizedPins), bookingId)
+
+  const updated = await db.prepare("SELECT * FROM bookings WHERE id = ?").get(bookingId)
+  return res.json({
+    success: true,
+    booking: formatBookingRow(updated),
+  })
+})
 
 // POST Mate / Assign a car to a booking with Database-Level Concurrency Protection
 app.post("/api/bookings/:id/mate", requireAdmin, async (req, res) => {

@@ -111,6 +111,10 @@ export default function AdminKeyHandoverModal({
     setConditionPins((prev) => [...prev, pin])
   }
 
+  const handleUpdatePin = (updated: ConditionPin) => {
+    setConditionPins((prev) => prev.map((p) => (p.id === updated.id ? updated : p)))
+  }
+
   const handleRemovePin = (id: string) => {
     setConditionPins((prev) => prev.filter((p) => p.id !== id))
   }
@@ -303,9 +307,11 @@ export default function AdminKeyHandoverModal({
               <div className="pt-2 border-t border-stone-100 space-y-3 animate-fadeIn">
                 <PitStop5ViewSchematic
                   pins={conditionPins}
+                  mode="pre-handover"
+                  actorRole="admin"
                   onAddPin={handleAddPin}
+                  onUpdatePin={handleUpdatePin}
                   onRemovePin={handleRemovePin}
-                  readOnly={false}
                 />
               </div>
             )}

@@ -13,6 +13,40 @@ interface MaltaLocationMapPickerProps {
   placeholder?: string
 }
 
+export interface SavedCustomerLocation {
+  id: string
+  label: string
+  address: string
+  lat: number
+  lng: number
+  savedAt: string
+}
+
+const SAVED_LOCATIONS_STORAGE_KEY = "pitstop_saved_locations_v1"
+const SAVED_LOCATIONS_EVENT = "pitstop-saved-locations-updated"
+
+function readSavedLocations(): SavedCustomerLocation[] {
+  if (typeof window === "undefined") return []
+  try {
+    const raw = window.localStorage.getItem(SAVED_LOCATIONS_STORAGE_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+function persistSavedLocations(list: SavedCustomerLocation[]) {
+  if (typeof window === "undefined") return
+  try {
+    window.localStorage.setItem(SAVED_LOCATIONS_STORAGE_KEY, JSON.stringify(list))
+    window.dispatchEvent(new CustomEvent(SAVED_LOCATIONS_EVENT))
+  } catch {
+    // ignore storage quota failures
+  }
+}
+
 export const QUICK_HUBS: { name: string; lat: number; lng: number }[] = [
   { name: "Malta Airport (MLA)", lat: 35.8575, lng: 14.4775 },
   { name: "Sliema / St. Julian's", lat: 35.9122, lng: 14.5042 },
@@ -72,6 +106,20 @@ export default function MaltaLocationMapPicker({
   const [isGeocoding, setIsGeocoding] = useState(false)
   const [isSearching, setIsSearching] = useState(false)
   const [activePreset, setActivePreset] = useState<string | null>(null)
+  const [savedLocations, setSavedLocations] = useState<SavedCustomerLocation[]>(() => readSavedLocations())
+  const [isSaveDrawerOpen, setIsSaveDrawerOpen] = useState(false)
+  const [saveLabelDraft, setSaveLabelDraft] = useState("")
+  const [saveFeedback, setSaveFeedback] = useState<string | null>(null)
+
+  useEffect(() => {
+    const syncSaved = () => setSavedLocations(readSavedLocations())
+    window.addEventListener(SAVED_LOCATIONS_EVENT, syncSaved)
+    window.addEventListener("storage", syncSaved)
+    return () => {
+      window.removeEventListener(SAVED_LOCATIONS_EVENT, syncSaved)
+      window.removeEventListener("storage", syncSaved)
+    }
+  }, [])
 
   // Current active coordinates
   const currentCoords = value || {
@@ -79,6 +127,86 @@ export default function MaltaLocationMapPicker({
     lng: 14.4775,
     address: addressText || "",
     placeName: "Selected Location",
+  }
+
+  const isCurrentLocationSaved = savedLocations.some(
+    (loc) =>
+      Math.abs(loc.lat - currentCoords.lat) < 0.0005 &&
+      Math.abs(loc.lng - currentCoords.lng) < 0.0005
+  )
+
+  const handleOpenSaveDrawer = () => {
+    const fallbackLabel =
+      (currentCoords.placeName &&
+        currentCoords.placeName !== "Selected Location" &&
+        currentCoords.placeName) ||
+      (addressText ? addressText.split(",")[0].trim() : "My Location")
+    setSaveLabelDraft(fallbackLabel.slice(0, 32))
+    setIsSaveDrawerOpen(true)
+  }
+
+  const handleSaveCurrentLocation = () => {
+    const resolvedAddress = (addressText || currentCoords.address || "").trim()
+    if (!resolvedAddress && !value) {
+      setLocationError("Pick a point on the map or enter an address before saving.")
+      return
+    }
+    const cleanLabel =
+      saveLabelDraft.trim() ||
+      resolvedAddress.split(",")[0].trim() ||
+      `Saved Pin (${savedLocations.length + 1})`
+    const nextEntry: SavedCustomerLocation = {
+      id: `loc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      label: cleanLabel,
+      address: resolvedAddress || `${currentCoords.lat.toFixed(5)}, ${currentCoords.lng.toFixed(5)}`,
+      lat: currentCoords.lat,
+      lng: currentCoords.lng,
+      savedAt: new Date().toISOString(),
+    }
+    const deduped = savedLocations.filter(
+      (loc) =>
+        !(
+          Math.abs(loc.lat - nextEntry.lat) < 0.0005 &&
+          Math.abs(loc.lng - nextEntry.lng) < 0.0005
+        )
+    )
+    const updated = [nextEntry, ...deduped].slice(0, 12)
+    setSavedLocations(updated)
+    persistSavedLocations(updated)
+    setIsSaveDrawerOpen(false)
+    setSaveFeedback(`Saved "${cleanLabel}"`)
+    setTimeout(() => setSaveFeedback(null), 2500)
+  }
+
+  const handleSelectSavedLocation = (loc: SavedCustomerLocation) => {
+    setActivePreset(loc.label)
+    setLocationError(null)
+    onAddressChange(loc.address)
+    onChange({
+      lat: loc.lat,
+      lng: loc.lng,
+      address: loc.address,
+      placeName: loc.label,
+    })
+
+    if (mapInstanceRef.current && markerRef.current) {
+      markerRef.current.setLatLng([loc.lat, loc.lng])
+      mapInstanceRef.current.flyTo([loc.lat, loc.lng], 15, { animate: true, duration: 0.9 })
+      markerRef.current
+        .bindPopup(
+          `<div style="font-family:system-ui,-apple-system,sans-serif;padding:2px 4px;min-width:140px;">
+            <div style="font-weight:700;font-size:12px;color:#18181b;">${loc.label}</div>
+            <div style="font-size:11px;color:#71717a;margin-top:2px;">Saved customer address</div>
+          </div>`
+        )
+        .openPopup()
+    }
+  }
+
+  const handleRemoveSavedLocation = (id: string) => {
+    const updated = savedLocations.filter((loc) => loc.id !== id)
+    setSavedLocations(updated)
+    persistSavedLocations(updated)
   }
 
   // Switch Google Maps Layer Style smoothly
@@ -429,19 +557,83 @@ export default function MaltaLocationMapPicker({
 
   return (
     <div className="space-y-2.5 p-3.5 sm:p-4 bg-white rounded-2xl border border-stone-200/90 shadow-xs">
-      {/* Clean Header: Label + Subdued Status */}
-      <div className="flex items-center justify-between">
+      {/* Clean Header: Label + Save Location Trigger + Subdued Status */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <label className="text-xs font-bold text-stone-900 flex items-center gap-1.5">
           <LocationIcon size={14} className="text-[#F97316]" />
           <span>{label}</span>
         </label>
-        {isGeocoding && (
-          <span className="text-[11px] font-medium text-orange-600 flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-orange-500 animate-ping" />
-            Updating address...
-          </span>
-        )}
+        <div className="flex items-center gap-2">
+          {isGeocoding && (
+            <span className="text-[11px] font-medium text-orange-600 flex items-center gap-1">
+              <span className="w-1.5 h-1.5 rounded-full bg-orange-500 animate-ping" />
+              Updating address...
+            </span>
+          )}
+          {saveFeedback && (
+            <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+              ✓ {saveFeedback}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={handleOpenSaveDrawer}
+            disabled={!addressText.trim() && !value}
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer flex items-center gap-1 disabled:opacity-40 ${
+              isCurrentLocationSaved
+                ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+                : "bg-stone-900 text-white border-stone-900 hover:bg-stone-800 shadow-2xs"
+            }`}
+            title="Save this door-to-door address for future deliveries and returns"
+          >
+            <svg className="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill={isCurrentLocationSaved ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+            </svg>
+            <span>{isCurrentLocationSaved ? "Saved Location" : "Save Location"}</span>
+          </button>
+        </div>
       </div>
+
+      {/* Inline Save Location Label Prompt */}
+      {isSaveDrawerOpen && (
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 p-2.5 bg-orange-50/70 border border-orange-200 rounded-xl">
+          <div className="flex-1">
+            <label className="block text-[10px] font-bold uppercase tracking-wider text-orange-800 mb-1">
+              Label this Door-to-Door Location (e.g. Home, Villa, Hotel)
+            </label>
+            <input
+              type="text"
+              value={saveLabelDraft}
+              onChange={(e) => setSaveLabelDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault()
+                  handleSaveCurrentLocation()
+                }
+              }}
+              placeholder="e.g. Home, St. Julian's Hotel, Office..."
+              className="w-full px-2.5 py-1.5 text-xs font-medium bg-white border border-orange-200 rounded-lg focus:outline-none focus:border-orange-500"
+              autoFocus
+            />
+          </div>
+          <div className="flex items-center gap-1.5 self-end sm:self-end pt-1 sm:pt-4">
+            <button
+              type="button"
+              onClick={() => setIsSaveDrawerOpen(false)}
+              className="px-2.5 py-1.5 text-[11px] font-semibold text-stone-600 hover:bg-white rounded-lg border border-transparent hover:border-stone-200 cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleSaveCurrentLocation}
+              className="px-3 py-1.5 text-[11px] font-bold bg-[#F97316] hover:bg-[#EA580C] text-white rounded-lg shadow-2xs cursor-pointer"
+            >
+              Confirm Save
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Unified Single Input Bar: Search, Type, & Geocode in One Sleek Field */}
       <div className="relative flex items-center">
@@ -502,6 +694,52 @@ export default function MaltaLocationMapPicker({
         <p className="text-[11px] font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
           {locationError}
         </p>
+      )}
+
+      {/* Saved Customer Locations Row */}
+      {savedLocations.length > 0 && (
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar text-xs">
+          <span className="text-[10px] uppercase font-bold text-orange-600 tracking-wider shrink-0 mr-0.5 flex items-center gap-1">
+            ★ Saved:
+          </span>
+          {savedLocations.map((loc) => {
+            const isSelected =
+              Math.abs(loc.lat - currentCoords.lat) < 0.0005 &&
+              Math.abs(loc.lng - currentCoords.lng) < 0.0005
+            return (
+              <div
+                key={loc.id}
+                className={`inline-flex items-center gap-1 pl-2 pr-1 py-0.5 text-[11px] rounded-lg transition-all shrink-0 border ${
+                  isSelected
+                    ? "bg-orange-500 text-white border-orange-600 font-semibold shadow-2xs"
+                    : "bg-orange-50/70 hover:bg-orange-100 text-stone-800 border-orange-200"
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => handleSelectSavedLocation(loc)}
+                  className="cursor-pointer truncate max-w-[160px]"
+                  title={loc.address}
+                >
+                  {loc.label}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleRemoveSavedLocation(loc.id)}
+                  className={`w-4 h-4 rounded-full inline-flex items-center justify-center text-[10px] cursor-pointer ${
+                    isSelected
+                      ? "hover:bg-orange-600 text-white/90"
+                      : "hover:bg-orange-200 text-stone-500"
+                  }`}
+                  title={`Remove saved location "${loc.label}"`}
+                  aria-label={`Remove saved location ${loc.label}`}
+                >
+                  ×
+                </button>
+              </div>
+            )
+          })}
+        </div>
       )}
 
       {/* Clean Quick Location Chips */}

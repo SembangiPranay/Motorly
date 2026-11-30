@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from "react"
-import type { BookingRecord, BookingStatus, Car, CarStatus } from "../../types"
+import type { BookingRecord, BookingStatus, Car, CarStatus, ConditionPin } from "../../types"
 import {
   ArrowRightIcon,
   CarIcon,
@@ -88,6 +88,24 @@ export default function AdminBookingDetailView({
     booking.extensionQuote?.adminNotes || "Standard fleet rate extension quotation."
   )
   const [isProcessingExt, setIsProcessingExt] = useState(false)
+  const [isSavingPins, setIsSavingPins] = useState(false)
+
+  const handleSavePinsUpdate = async (nextPins: ConditionPin[]) => {
+    setIsSavingPins(true)
+    try {
+      const res = await api.updateConditionPins(booking.id, nextPins)
+      if (res?.booking && onUpdateBooking) {
+        onUpdateBooking(res.booking)
+      } else if (onUpdateBooking) {
+        onUpdateBooking({ ...booking, conditionPins: nextPins })
+      }
+      onShowToast?.("5-View inspection pin & photo saved.")
+    } catch (err: any) {
+      onShowToast?.(err?.message || "Failed to save inspection pin update.")
+    } finally {
+      setIsSavingPins(false)
+    }
+  }
 
   // Esc key listener to return back to orders list
   useEffect(() => {
@@ -515,6 +533,230 @@ export default function AdminBookingDetailView({
           </div>
         </div>
       </div>
+
+      {/* 1B. Separated Full-Width Add-On Extension Request Trigger Card (Top Priority) */}
+      {booking.extensionStatus && booking.extensionStatus !== "None" && (
+        <div
+          data-testid="extension-priority-banner"
+          className="rounded-2xl border-2 border-indigo-400 bg-gradient-to-r from-indigo-50/90 via-white to-amber-50/80 p-5 sm:p-6 shadow-md space-y-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-indigo-200/80 pb-3.5">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-xs shrink-0">
+                <ClockIcon size={20} />
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="px-2 py-0.5 rounded-md bg-indigo-600 text-white text-[10px] font-black uppercase tracking-wider">
+                    Add-On Extension Request
+                  </span>
+                  <h3 className="text-base font-black text-stone-900">
+                    Extra +{booking.extensionRequest?.extraDuration ?? 1}{" "}
+                    {booking.extensionRequest?.unit ?? "days"} Beyond Return ({booking.returnDate})
+                  </h3>
+                </div>
+                <p className="text-xs text-stone-600 mt-0.5">
+                  Separated add-on extension workflow — review extra duration &amp; rate independently from initial reservation.
+                </p>
+              </div>
+            </div>
+            <span
+              className={`px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider border ${
+                booking.extensionStatus === "Approved"
+                  ? "bg-emerald-100 text-emerald-800 border-emerald-300"
+                  : booking.extensionStatus === "Quoted"
+                  ? "bg-blue-100 text-blue-800 border-blue-300"
+                  : booking.extensionStatus === "Declined"
+                  ? "bg-red-100 text-red-700 border-red-300"
+                  : "bg-indigo-100 text-indigo-900 border-indigo-300 animate-pulse"
+              }`}
+            >
+              Extension: {booking.extensionStatus}
+            </span>
+          </div>
+
+          {booking.extensionRequest?.customerNotes && (
+            <div className="px-3.5 py-2.5 rounded-xl bg-white border border-indigo-200/80 text-xs text-stone-700">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-700 mr-2">
+                Customer Extension Note:
+              </span>
+              <span className="italic font-medium">
+                &ldquo;{booking.extensionRequest.customerNotes}&rdquo;
+              </span>
+            </div>
+          )}
+
+          {(booking.extensionStatus === "Requested" ||
+            booking.extensionStatus === "Pending") && (
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end bg-white p-4 rounded-xl border border-indigo-200/80 text-xs">
+              <div className="md:col-span-2">
+                <label className="block text-[10px] font-bold uppercase text-stone-500 mb-1">
+                  Add-On Rate (€ / {(booking.extensionRequest?.unit || "days").replace(/s$/, "")})
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  value={extRateAmount}
+                  onChange={(e) => setExtRateAmount(e.target.value)}
+                  className="w-full h-9 px-2.5 rounded-lg border border-stone-300 bg-stone-50 text-stone-900 font-bold focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div className="md:col-span-2">
+                <label className="block text-[10px] font-bold uppercase text-stone-500 mb-1">
+                  Extra Fee Total
+                </label>
+                <div className="h-9 px-2.5 rounded-lg border border-indigo-200 bg-indigo-50 flex items-center font-black text-indigo-950">
+                  €
+                  {(
+                    (Number(extRateAmount) || 0) *
+                    (booking.extensionRequest?.extraDuration ?? 1)
+                  ).toFixed(2)}
+                </div>
+              </div>
+              <div className="md:col-span-4">
+                <label className="block text-[10px] font-bold uppercase text-stone-500 mb-1">
+                  Extension Note to Customer
+                </label>
+                <input
+                  type="text"
+                  value={extAdminNotes}
+                  onChange={(e) => setExtAdminNotes(e.target.value)}
+                  className="w-full h-9 px-2.5 rounded-lg border border-stone-300 bg-stone-50 text-stone-800 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div className="md:col-span-4 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={isProcessingExt}
+                  onClick={async () => {
+                    setIsProcessingExt(true)
+                    try {
+                      const dur = booking.extensionRequest?.extraDuration ?? 1
+                      const unit = booking.extensionRequest?.unit ?? "days"
+                      const rate = Number(extRateAmount) || 55
+                      const res = await api.quoteExtension(booking.id, {
+                        rateType: unit === "hours" ? "hour" : unit === "months" ? "month" : "day",
+                        rateAmount: rate,
+                        totalQuotedAmount: rate * dur,
+                        adminNotes: extAdminNotes,
+                      })
+                      if (res.booking && onUpdateBooking) onUpdateBooking(res.booking)
+                      onShowToast?.("Extension quotation sent to customer!")
+                    } catch (err: any) {
+                      onShowToast?.(err?.message || "Failed to send quote")
+                    } finally {
+                      setIsProcessingExt(false)
+                    }
+                  }}
+                  className="flex-1 h-9 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold transition cursor-pointer disabled:opacity-50"
+                >
+                  Send Quote
+                </button>
+                <button
+                  type="button"
+                  disabled={isProcessingExt}
+                  onClick={async () => {
+                    setIsProcessingExt(true)
+                    try {
+                      const res = await api.approveExtension(booking.id)
+                      if (res.booking && onUpdateBooking) onUpdateBooking(res.booking)
+                      onShowToast?.("Extension approved and return date updated!")
+                    } catch (err: any) {
+                      onShowToast?.(err?.message || "Failed to approve")
+                    } finally {
+                      setIsProcessingExt(false)
+                    }
+                  }}
+                  className="h-9 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition cursor-pointer disabled:opacity-50"
+                >
+                  Approve Add-On
+                </button>
+                <button
+                  type="button"
+                  disabled={isProcessingExt}
+                  onClick={async () => {
+                    setIsProcessingExt(true)
+                    try {
+                      const res = await api.declineExtension(booking.id)
+                      if (res.booking && onUpdateBooking) onUpdateBooking(res.booking)
+                      onShowToast?.("Extension request declined.")
+                    } catch (err: any) {
+                      onShowToast?.(err?.message || "Failed to decline")
+                    } finally {
+                      setIsProcessingExt(false)
+                    }
+                  }}
+                  className="h-9 px-3 rounded-lg bg-stone-100 hover:bg-red-50 text-stone-700 hover:text-red-700 font-bold border border-stone-200 transition cursor-pointer disabled:opacity-50"
+                >
+                  Decline
+                </button>
+              </div>
+            </div>
+          )}
+
+          {booking.extensionStatus === "Quoted" && booking.extensionQuote && (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 bg-blue-50 rounded-xl border border-blue-200 text-xs text-blue-950">
+              <div>
+                Quoted Add-On:{" "}
+                <strong>€{(booking.extensionQuote.totalQuotedAmount ?? 0).toFixed(2)}</strong>{" "}
+                (€{booking.extensionQuote.rateAmount}/{booking.extensionQuote.rateType}) — awaiting customer confirmation or admin override.
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={isProcessingExt}
+                  onClick={async () => {
+                    setIsProcessingExt(true)
+                    try {
+                      const res = await api.approveExtension(booking.id)
+                      if (res.booking && onUpdateBooking) onUpdateBooking(res.booking)
+                      onShowToast?.("Extension approved!")
+                    } finally {
+                      setIsProcessingExt(false)
+                    }
+                  }}
+                  className="h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+                >
+                  Approve on Customer Behalf
+                </button>
+                <button
+                  type="button"
+                  disabled={isProcessingExt}
+                  onClick={async () => {
+                    setIsProcessingExt(true)
+                    try {
+                      const res = await api.declineExtension(booking.id)
+                      if (res.booking && onUpdateBooking) onUpdateBooking(res.booking)
+                      onShowToast?.("Extension declined.")
+                    } finally {
+                      setIsProcessingExt(false)
+                    }
+                  }}
+                  className="h-8 px-3 rounded-lg bg-white hover:bg-red-50 text-stone-700 hover:text-red-700 font-bold border border-stone-200 cursor-pointer"
+                >
+                  Decline
+                </button>
+              </div>
+            </div>
+          )}
+
+          {booking.extensionStatus === "Approved" && (
+            <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-200 text-xs text-emerald-900 font-semibold">
+              Add-on extension approved! Return date extended and{" "}
+              {booking.extensionQuote?.totalQuotedAmount
+                ? `€${booking.extensionQuote.totalQuotedAmount.toFixed(2)}`
+                : "extra rental fee"}{" "}
+              added separately to contract settlement.
+            </div>
+          )}
+
+          {booking.extensionStatus === "Declined" && (
+            <div className="p-3 bg-rose-50 rounded-xl border border-rose-200 text-xs text-rose-800 font-semibold">
+              Extension add-on request was declined. Original return date ({booking.returnDate}) remains in effect.
+            </div>
+          )}
+        </div>
+      )}
 
       {/* 2. Top Overview KPI Ribbon (4 Cards) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -1160,8 +1402,44 @@ export default function AdminBookingDetailView({
             </div>
 
             {/* 5-View Schematic Interactive Display */}
-            <div className="bg-stone-50/60 rounded-xl p-3 border border-stone-200/70">
-              <PitStop5ViewSchematic pins={booking.conditionPins || []} readOnly={true} />
+            <div className="bg-stone-50/60 rounded-xl p-3 border border-stone-200/70 relative">
+              {isSavingPins && (
+                <div className="mb-2 text-[11px] font-semibold text-orange-700 bg-orange-50 border border-orange-200 rounded-lg px-2.5 py-1">
+                  Saving 5-View pin &amp; photo update...
+                </div>
+              )}
+              <PitStop5ViewSchematic
+                pins={booking.conditionPins || []}
+                mode={
+                  booking.status === "Cancelled"
+                    ? "handover-locked"
+                    : booking.status === "Checked Out" ||
+                        booking.status === "Completed" ||
+                        Boolean(booking.keysHandedAt)
+                      ? "admin-return-damage"
+                      : "pre-handover"
+                }
+                actorRole="admin"
+                onAddPin={(pin) =>
+                  handleSavePinsUpdate([...(booking.conditionPins || []), pin])
+                }
+                onUpdatePin={(updated) =>
+                  handleSavePinsUpdate(
+                    (booking.conditionPins || []).map((p) =>
+                      p.id === updated.id ? updated : p
+                    )
+                  )
+                }
+                onRemovePin={
+                  (booking.status === "Pending Assignment" || booking.status === "Assigned") &&
+                  !booking.keysHandedAt
+                    ? (id) =>
+                        handleSavePinsUpdate(
+                          (booking.conditionPins || []).filter((p) => p.id !== id)
+                        )
+                    : undefined
+                }
+              />
             </div>
 
             {/* Pinned Flaws Detail Table/Badges if any */}
@@ -1340,219 +1618,6 @@ export default function AdminBookingDetailView({
               </div>
             </div>
           </div>
-
-          {/* Section 4B: Rental Extension / Extra-Day Request */}
-          {booking.extensionStatus && booking.extensionStatus !== "None" && (
-            <div className="bg-white rounded-2xl border border-amber-200 p-5 sm:p-6 shadow-2xs space-y-4">
-              <div className="flex items-center justify-between border-b border-amber-100 pb-3">
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center font-bold">
-                    <ClockIcon size={16} />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-stone-900">
-                      Extra-Day / Extension Request
-                    </h3>
-                    <p className="text-[11px] text-stone-500">
-                      Customer-initiated rental duration extension workflow.
-                    </p>
-                  </div>
-                </div>
-                <span
-                  className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${
-                    booking.extensionStatus === "Approved"
-                      ? "bg-emerald-100 text-emerald-800"
-                      : booking.extensionStatus === "Quoted"
-                      ? "bg-blue-100 text-blue-800"
-                      : booking.extensionStatus === "Declined"
-                      ? "bg-red-100 text-red-700"
-                      : "bg-amber-100 text-amber-800"
-                  }`}
-                >
-                  {booking.extensionStatus}
-                </span>
-              </div>
-
-              {booking.extensionRequest && (
-                <div className="p-3 bg-amber-50/70 rounded-xl border border-amber-200/70 text-xs space-y-1">
-                  <div className="font-bold text-stone-900">
-                    Requested Duration: +{booking.extensionRequest.extraDuration ?? 1}{" "}
-                    {booking.extensionRequest.unit ?? "days"}
-                  </div>
-                  {booking.extensionRequest.customerNotes && (
-                    <div className="text-stone-600 italic">
-                      &ldquo;{booking.extensionRequest.customerNotes}&rdquo;
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {(booking.extensionStatus === "Requested" ||
-                booking.extensionStatus === "Pending") && (
-                <div className="space-y-3 text-xs">
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div>
-                      <label className="block text-[10px] font-bold uppercase text-stone-500 mb-1">
-                        Rate (€ / {(booking.extensionRequest?.unit || "days").replace(/s$/, "")})
-                      </label>
-                      <input
-                        type="number"
-                        min="1"
-                        value={extRateAmount}
-                        onChange={(e) => setExtRateAmount(e.target.value)}
-                        className="w-full h-8 px-2.5 rounded-lg border border-stone-200 bg-stone-50 text-stone-900 font-bold focus:outline-none focus:border-orange-500"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-bold uppercase text-stone-500 mb-1">
-                        Total Quote (€)
-                      </label>
-                      <div className="h-8 px-2.5 rounded-lg border border-stone-200 bg-stone-100 flex items-center font-extrabold text-stone-900">
-                        €
-                        {(
-                          (Number(extRateAmount) || 0) *
-                          (booking.extensionRequest?.extraDuration ?? 1)
-                        ).toFixed(2)}
-                      </div>
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-stone-500 mb-1">
-                      Note to Customer
-                    </label>
-                    <input
-                      type="text"
-                      value={extAdminNotes}
-                      onChange={(e) => setExtAdminNotes(e.target.value)}
-                      className="w-full h-8 px-2.5 rounded-lg border border-stone-200 bg-stone-50 text-stone-800 focus:outline-none focus:border-orange-500"
-                    />
-                  </div>
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    <button
-                      type="button"
-                      disabled={isProcessingExt}
-                      onClick={async () => {
-                        setIsProcessingExt(true)
-                        try {
-                          const dur = booking.extensionRequest?.extraDuration ?? 1
-                          const unit = booking.extensionRequest?.unit ?? "days"
-                          const rate = Number(extRateAmount) || 55
-                          const res = await api.quoteExtension(booking.id, {
-                            rateType: unit === "hours" ? "hour" : unit === "months" ? "month" : "day",
-                            rateAmount: rate,
-                            totalQuotedAmount: rate * dur,
-                            adminNotes: extAdminNotes,
-                          })
-                          if (res.booking && onUpdateBooking) onUpdateBooking(res.booking)
-                          if (onShowToast) onShowToast("Extension quotation sent to customer!")
-                        } catch (err: any) {
-                          if (onShowToast) onShowToast(err?.message || "Failed to send quote")
-                        } finally {
-                          setIsProcessingExt(false)
-                        }
-                      }}
-                      className="flex-1 py-2 px-3 rounded-lg bg-orange-600 hover:bg-orange-700 text-white font-bold transition cursor-pointer disabled:opacity-50"
-                    >
-                      Send Quote
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isProcessingExt}
-                      onClick={async () => {
-                        setIsProcessingExt(true)
-                        try {
-                          const res = await api.approveExtension(booking.id)
-                          if (res.booking && onUpdateBooking) onUpdateBooking(res.booking)
-                          if (onShowToast) onShowToast("Extension approved and return date updated!")
-                        } catch (err: any) {
-                          if (onShowToast) onShowToast(err?.message || "Failed to approve")
-                        } finally {
-                          setIsProcessingExt(false)
-                        }
-                      }}
-                      className="py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition cursor-pointer disabled:opacity-50"
-                    >
-                      Approve Now
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isProcessingExt}
-                      onClick={async () => {
-                        setIsProcessingExt(true)
-                        try {
-                          const res = await api.declineExtension(booking.id)
-                          if (res.booking && onUpdateBooking) onUpdateBooking(res.booking)
-                          if (onShowToast) onShowToast("Extension request declined.")
-                        } catch (err: any) {
-                          if (onShowToast) onShowToast(err?.message || "Failed to decline")
-                        } finally {
-                          setIsProcessingExt(false)
-                        }
-                      }}
-                      className="py-2 px-3 rounded-lg bg-stone-100 hover:bg-red-50 text-stone-700 hover:text-red-700 font-bold border border-stone-200 transition cursor-pointer disabled:opacity-50"
-                    >
-                      Decline
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {booking.extensionStatus === "Quoted" && booking.extensionQuote && (
-                <div className="space-y-2.5 text-xs">
-                  <div className="p-3 bg-blue-50 rounded-xl border border-blue-200 text-blue-900">
-                    Quoted <strong>€{(booking.extensionQuote.totalQuotedAmount ?? 0).toFixed(2)}</strong>{" "}
-                    (€{booking.extensionQuote.rateAmount}/{booking.extensionQuote.rateType}) — awaiting customer approval in My Bookings.
-                  </div>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      disabled={isProcessingExt}
-                      onClick={async () => {
-                        setIsProcessingExt(true)
-                        try {
-                          const res = await api.approveExtension(booking.id)
-                          if (res.booking && onUpdateBooking) onUpdateBooking(res.booking)
-                          if (onShowToast) onShowToast("Extension approved!")
-                        } finally {
-                          setIsProcessingExt(false)
-                        }
-                      }}
-                      className="flex-1 py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
-                    >
-                      Approve on Customer Behalf
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isProcessingExt}
-                      onClick={async () => {
-                        setIsProcessingExt(true)
-                        try {
-                          const res = await api.declineExtension(booking.id)
-                          if (res.booking && onUpdateBooking) onUpdateBooking(res.booking)
-                          if (onShowToast) onShowToast("Extension declined.")
-                        } finally {
-                          setIsProcessingExt(false)
-                        }
-                      }}
-                      className="py-2 px-3 rounded-lg bg-stone-100 hover:bg-red-50 text-stone-700 hover:text-red-700 font-bold border border-stone-200 cursor-pointer"
-                    >
-                      Decline
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {booking.extensionStatus === "Approved" && (
-                <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-200 text-xs text-emerald-900 font-semibold">
-                  Extension approved! Return date extended and{" "}
-                  {booking.extensionQuote?.totalQuotedAmount
-                    ? `€${booking.extensionQuote.totalQuotedAmount.toFixed(2)}`
-                    : "extra rental fee"}{" "}
-                  added to total contract.
-                </div>
-              )}
-            </div>
-          )}
 
           {/* Section 5: Telemetry & Handover Inspection Audit */}
           <div className="bg-white rounded-2xl border border-stone-200/90 p-5 sm:p-6 shadow-2xs space-y-4">
