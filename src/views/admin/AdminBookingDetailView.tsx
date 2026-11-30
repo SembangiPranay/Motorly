@@ -19,10 +19,15 @@ import {
   CameraIcon,
 } from "../../components/Icons"
 import { getWhatsAppUrls, formatInternationalPhoneDisplay } from "../../utils/whatsapp"
-import { downloadBookingInvoicePng, downloadBookingInvoicePdf } from "../../utils/invoiceGenerator"
+import {
+  downloadBookingInvoicePng,
+  downloadBookingInvoicePdf,
+  getBookingInvoiceState,
+} from "../../utils/invoiceGenerator"
 import { calculateRentalPrice } from "../../utils/pricing"
 import { api } from "../../services/api"
 import PitStop5ViewSchematic from "../../components/contract/PitStop5ViewSchematic"
+import SecureBookingImage from "../../components/common/SecureBookingImage"
 
 export interface AdminBookingDetailViewProps {
   booking: BookingRecord
@@ -54,13 +59,35 @@ export default function AdminBookingDetailView({
   // Local state for interactive actions
   const [isCopied, setIsCopied] = useState(false)
   const [isDownloading, setIsDownloading] = useState(false)
-  const [lightboxImage, setLightboxImage] = useState<{ url: string; title: string } | null>(null)
+  const [lightboxImage, setLightboxImage] = useState<{
+    url: string
+    title: string
+    mimeType?: string
+  } | null>(null)
+  const [resolvedFrontPhoto, setResolvedFrontPhoto] = useState<{
+    url: string
+    mimeType: string
+  } | null>(null)
+  const [resolvedBackPhoto, setResolvedBackPhoto] = useState<{
+    url: string
+    mimeType: string
+  } | null>(null)
   const [isReassigning, setIsReassigning] = useState(false)
   const [selectedNewCarId, setSelectedNewCarId] = useState<string>(booking.matchedCarId || "")
   const [isSavingCarMatch, setIsSavingCarMatch] = useState(false)
   const [adminNotes, setAdminNotes] = useState<string>(booking.notes || "")
   const [isSavingNotes, setIsSavingNotes] = useState(false)
   const [isProcessingAction, setIsProcessingAction] = useState(false)
+
+  // Rental Extension / Extra-Day Management State
+  const [extRateAmount, setExtRateAmount] = useState<string>(() => {
+    if (booking.extensionQuote?.rateAmount) return String(booking.extensionQuote.rateAmount)
+    return "55"
+  })
+  const [extAdminNotes, setExtAdminNotes] = useState<string>(
+    booking.extensionQuote?.adminNotes || "Standard fleet rate extension quotation."
+  )
+  const [isProcessingExt, setIsProcessingExt] = useState(false)
 
   // Esc key listener to return back to orders list
   useEffect(() => {
@@ -270,6 +297,7 @@ export default function AdminBookingDetailView({
   const driverDob = booking.driver?.dateOfBirth || "On File"
   const licensePhotoFront = booking.driver?.licensePhotoFront
   const licensePhotoBack = booking.driver?.licensePhotoBack
+  const invoiceState = getBookingInvoiceState(booking)
 
   return (
     <div className="space-y-6 pb-12 animate-fadeIn font-sans">
@@ -309,26 +337,30 @@ export default function AdminBookingDetailView({
                 <span>WhatsApp Client</span>
               </a>
             )}
-            <button
-              type="button"
-              onClick={handleDownloadPdf}
-              disabled={isDownloading}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-stone-50 hover:bg-stone-100 text-stone-700 text-xs font-semibold border border-stone-200 transition disabled:opacity-50"
-              title="Download official PDF Tax Invoice"
-            >
-              <DownloadIcon size={12} />
-              <span>PDF</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleDownloadPng}
-              disabled={isDownloading}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-stone-50 hover:bg-stone-100 text-stone-700 text-xs font-semibold border border-stone-200 transition disabled:opacity-50"
-              title="Download high-res PNG manifest"
-            >
-              <FileTextIcon size={12} />
-              <span>PNG</span>
-            </button>
+            {invoiceState !== "hidden" && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleDownloadPdf}
+                  disabled={isDownloading}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-stone-50 hover:bg-stone-100 text-stone-700 text-xs font-semibold border border-stone-200 transition disabled:opacity-50"
+                  title="Download official PDF document"
+                >
+                  <DownloadIcon size={12} />
+                  <span>PDF</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadPng}
+                  disabled={isDownloading}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-stone-50 hover:bg-stone-100 text-stone-700 text-xs font-semibold border border-stone-200 transition disabled:opacity-50"
+                  title="Download high-res PNG manifest"
+                >
+                  <FileTextIcon size={12} />
+                  <span>PNG</span>
+                </button>
+              </>
+            )}
             <button
               type="button"
               onClick={() => window.print()}
@@ -453,27 +485,32 @@ export default function AdminBookingDetailView({
               </button>
             )}
 
-            {isCompleted && (
+            {invoiceState === "released" && (
               <button
                 type="button"
                 onClick={() => onOpenInvoice(booking)}
-                className="h-10 px-4 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-bold text-xs flex items-center gap-2 shadow-xs transition"
+                className="h-10 px-4 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-bold text-xs flex items-center gap-2 shadow-xs transition cursor-pointer"
               >
                 <FileTextIcon size={14} />
                 <span>View Official Invoice</span>
               </button>
             )}
 
-            {/* Quick Invoice Trigger for any status */}
-            {!isCompleted && (
+            {invoiceState === "cancelled" && (
               <button
                 type="button"
                 onClick={() => onOpenInvoice(booking)}
-                className="h-10 px-3.5 rounded-xl border border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-700 font-bold text-xs flex items-center gap-1.5 transition"
+                className="h-10 px-3.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs flex items-center gap-1.5 transition cursor-pointer"
               >
                 <FileTextIcon size={13} />
-                <span>Invoice</span>
+                <span>Cancellation Notice</span>
               </button>
+            )}
+
+            {invoiceState === "hidden" && (
+              <span className="h-10 px-3.5 rounded-xl border border-stone-200 bg-stone-50 text-stone-500 font-semibold text-[11px] flex items-center gap-1.5">
+                Invoice released after return audit
+              </span>
             )}
           </div>
         </div>
@@ -662,15 +699,29 @@ export default function AdminBookingDetailView({
                   </div>
                   {licensePhotoFront ? (
                     <div
-                      onClick={() => setLightboxImage({ url: licensePhotoFront, title: `Driver License Front (${customerName})` })}
+                      onClick={() => {
+                        const targetUrl = resolvedFrontPhoto?.url || licensePhotoFront
+                        if (resolvedFrontPhoto?.mimeType?.includes("pdf")) {
+                          window.open(targetUrl, "_blank", "noopener,noreferrer")
+                          return
+                        }
+                        setLightboxImage({
+                          url: targetUrl,
+                          title: `Driver License Front (${customerName})`,
+                          mimeType: resolvedFrontPhoto?.mimeType,
+                        })
+                      }}
                       className="cursor-pointer relative aspect-16/10 rounded-lg overflow-hidden border border-stone-200 bg-stone-900 flex items-center justify-center group"
                     >
-                      <img
+                      <SecureBookingImage
                         src={licensePhotoFront}
                         alt="Driver License Front"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        onResolved={(url, mimeType) =>
+                          setResolvedFrontPhoto({ url, mimeType })
+                        }
                       />
-                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-xs font-bold gap-1">
+                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-xs font-bold gap-1 pointer-events-none">
                         <span>🔍 Click to Zoom</span>
                       </div>
                     </div>
@@ -693,15 +744,29 @@ export default function AdminBookingDetailView({
                   </div>
                   {licensePhotoBack ? (
                     <div
-                      onClick={() => setLightboxImage({ url: licensePhotoBack, title: `Driver License Back (${customerName})` })}
+                      onClick={() => {
+                        const targetUrl = resolvedBackPhoto?.url || licensePhotoBack
+                        if (resolvedBackPhoto?.mimeType?.includes("pdf")) {
+                          window.open(targetUrl, "_blank", "noopener,noreferrer")
+                          return
+                        }
+                        setLightboxImage({
+                          url: targetUrl,
+                          title: `Driver License Back (${customerName})`,
+                          mimeType: resolvedBackPhoto?.mimeType,
+                        })
+                      }}
                       className="cursor-pointer relative aspect-16/10 rounded-lg overflow-hidden border border-stone-200 bg-stone-900 flex items-center justify-center group"
                     >
-                      <img
+                      <SecureBookingImage
                         src={licensePhotoBack}
                         alt="Driver License Back"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        onResolved={(url, mimeType) =>
+                          setResolvedBackPhoto({ url, mimeType })
+                        }
                       />
-                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-xs font-bold gap-1">
+                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-xs font-bold gap-1 pointer-events-none">
                         <span>🔍 Click to Zoom</span>
                       </div>
                     </div>
@@ -1276,6 +1341,219 @@ export default function AdminBookingDetailView({
             </div>
           </div>
 
+          {/* Section 4B: Rental Extension / Extra-Day Request */}
+          {booking.extensionStatus && booking.extensionStatus !== "None" && (
+            <div className="bg-white rounded-2xl border border-amber-200 p-5 sm:p-6 shadow-2xs space-y-4">
+              <div className="flex items-center justify-between border-b border-amber-100 pb-3">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center font-bold">
+                    <ClockIcon size={16} />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-stone-900">
+                      Extra-Day / Extension Request
+                    </h3>
+                    <p className="text-[11px] text-stone-500">
+                      Customer-initiated rental duration extension workflow.
+                    </p>
+                  </div>
+                </div>
+                <span
+                  className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${
+                    booking.extensionStatus === "Approved"
+                      ? "bg-emerald-100 text-emerald-800"
+                      : booking.extensionStatus === "Quoted"
+                      ? "bg-blue-100 text-blue-800"
+                      : booking.extensionStatus === "Declined"
+                      ? "bg-red-100 text-red-700"
+                      : "bg-amber-100 text-amber-800"
+                  }`}
+                >
+                  {booking.extensionStatus}
+                </span>
+              </div>
+
+              {booking.extensionRequest && (
+                <div className="p-3 bg-amber-50/70 rounded-xl border border-amber-200/70 text-xs space-y-1">
+                  <div className="font-bold text-stone-900">
+                    Requested Duration: +{booking.extensionRequest.extraDuration ?? 1}{" "}
+                    {booking.extensionRequest.unit ?? "days"}
+                  </div>
+                  {booking.extensionRequest.customerNotes && (
+                    <div className="text-stone-600 italic">
+                      &ldquo;{booking.extensionRequest.customerNotes}&rdquo;
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {(booking.extensionStatus === "Requested" ||
+                booking.extensionStatus === "Pending") && (
+                <div className="space-y-3 text-xs">
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-stone-500 mb-1">
+                        Rate (€ / {(booking.extensionRequest?.unit || "days").replace(/s$/, "")})
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        value={extRateAmount}
+                        onChange={(e) => setExtRateAmount(e.target.value)}
+                        className="w-full h-8 px-2.5 rounded-lg border border-stone-200 bg-stone-50 text-stone-900 font-bold focus:outline-none focus:border-orange-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-stone-500 mb-1">
+                        Total Quote (€)
+                      </label>
+                      <div className="h-8 px-2.5 rounded-lg border border-stone-200 bg-stone-100 flex items-center font-extrabold text-stone-900">
+                        €
+                        {(
+                          (Number(extRateAmount) || 0) *
+                          (booking.extensionRequest?.extraDuration ?? 1)
+                        ).toFixed(2)}
+                      </div>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-stone-500 mb-1">
+                      Note to Customer
+                    </label>
+                    <input
+                      type="text"
+                      value={extAdminNotes}
+                      onChange={(e) => setExtAdminNotes(e.target.value)}
+                      className="w-full h-8 px-2.5 rounded-lg border border-stone-200 bg-stone-50 text-stone-800 focus:outline-none focus:border-orange-500"
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <button
+                      type="button"
+                      disabled={isProcessingExt}
+                      onClick={async () => {
+                        setIsProcessingExt(true)
+                        try {
+                          const dur = booking.extensionRequest?.extraDuration ?? 1
+                          const unit = booking.extensionRequest?.unit ?? "days"
+                          const rate = Number(extRateAmount) || 55
+                          const res = await api.quoteExtension(booking.id, {
+                            rateType: unit === "hours" ? "hour" : unit === "months" ? "month" : "day",
+                            rateAmount: rate,
+                            totalQuotedAmount: rate * dur,
+                            adminNotes: extAdminNotes,
+                          })
+                          if (res.booking && onUpdateBooking) onUpdateBooking(res.booking)
+                          if (onShowToast) onShowToast("Extension quotation sent to customer!")
+                        } catch (err: any) {
+                          if (onShowToast) onShowToast(err?.message || "Failed to send quote")
+                        } finally {
+                          setIsProcessingExt(false)
+                        }
+                      }}
+                      className="flex-1 py-2 px-3 rounded-lg bg-orange-600 hover:bg-orange-700 text-white font-bold transition cursor-pointer disabled:opacity-50"
+                    >
+                      Send Quote
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isProcessingExt}
+                      onClick={async () => {
+                        setIsProcessingExt(true)
+                        try {
+                          const res = await api.approveExtension(booking.id)
+                          if (res.booking && onUpdateBooking) onUpdateBooking(res.booking)
+                          if (onShowToast) onShowToast("Extension approved and return date updated!")
+                        } catch (err: any) {
+                          if (onShowToast) onShowToast(err?.message || "Failed to approve")
+                        } finally {
+                          setIsProcessingExt(false)
+                        }
+                      }}
+                      className="py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition cursor-pointer disabled:opacity-50"
+                    >
+                      Approve Now
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isProcessingExt}
+                      onClick={async () => {
+                        setIsProcessingExt(true)
+                        try {
+                          const res = await api.declineExtension(booking.id)
+                          if (res.booking && onUpdateBooking) onUpdateBooking(res.booking)
+                          if (onShowToast) onShowToast("Extension request declined.")
+                        } catch (err: any) {
+                          if (onShowToast) onShowToast(err?.message || "Failed to decline")
+                        } finally {
+                          setIsProcessingExt(false)
+                        }
+                      }}
+                      className="py-2 px-3 rounded-lg bg-stone-100 hover:bg-red-50 text-stone-700 hover:text-red-700 font-bold border border-stone-200 transition cursor-pointer disabled:opacity-50"
+                    >
+                      Decline
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {booking.extensionStatus === "Quoted" && booking.extensionQuote && (
+                <div className="space-y-2.5 text-xs">
+                  <div className="p-3 bg-blue-50 rounded-xl border border-blue-200 text-blue-900">
+                    Quoted <strong>€{(booking.extensionQuote.totalQuotedAmount ?? 0).toFixed(2)}</strong>{" "}
+                    (€{booking.extensionQuote.rateAmount}/{booking.extensionQuote.rateType}) — awaiting customer approval in My Bookings.
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={isProcessingExt}
+                      onClick={async () => {
+                        setIsProcessingExt(true)
+                        try {
+                          const res = await api.approveExtension(booking.id)
+                          if (res.booking && onUpdateBooking) onUpdateBooking(res.booking)
+                          if (onShowToast) onShowToast("Extension approved!")
+                        } finally {
+                          setIsProcessingExt(false)
+                        }
+                      }}
+                      className="flex-1 py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+                    >
+                      Approve on Customer Behalf
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isProcessingExt}
+                      onClick={async () => {
+                        setIsProcessingExt(true)
+                        try {
+                          const res = await api.declineExtension(booking.id)
+                          if (res.booking && onUpdateBooking) onUpdateBooking(res.booking)
+                          if (onShowToast) onShowToast("Extension declined.")
+                        } finally {
+                          setIsProcessingExt(false)
+                        }
+                      }}
+                      className="py-2 px-3 rounded-lg bg-stone-100 hover:bg-red-50 text-stone-700 hover:text-red-700 font-bold border border-stone-200 cursor-pointer"
+                    >
+                      Decline
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {booking.extensionStatus === "Approved" && (
+                <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-200 text-xs text-emerald-900 font-semibold">
+                  Extension approved! Return date extended and{" "}
+                  {booking.extensionQuote?.totalQuotedAmount
+                    ? `€${booking.extensionQuote.totalQuotedAmount.toFixed(2)}`
+                    : "extra rental fee"}{" "}
+                  added to total contract.
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Section 5: Telemetry & Handover Inspection Audit */}
           <div className="bg-white rounded-2xl border border-stone-200/90 p-5 sm:p-6 shadow-2xs space-y-4">
             <div className="flex items-center gap-2 border-b border-stone-100 pb-3">
@@ -1384,7 +1662,7 @@ export default function AdminBookingDetailView({
             </div>
 
             <div className="max-h-[75vh] overflow-hidden rounded-xl bg-black flex items-center justify-center">
-              <img
+              <SecureBookingImage
                 src={lightboxImage.url}
                 alt={lightboxImage.title}
                 className="max-h-[75vh] w-auto max-w-full object-contain"

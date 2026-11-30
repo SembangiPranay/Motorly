@@ -55514,10 +55514,11 @@ function formatBookingRow(row) {
 	} catch {}
 	const hasFrontBase64 = row.driver_license_file && row.driver_license_file.startsWith("data:");
 	const hasBackBase64 = row.driver_license_back_file && row.driver_license_back_file.startsWith("data:");
+	const isDirectPhotoUrl = (val) => Boolean(val && (val.startsWith("http://") || val.startsWith("https://") || val.startsWith("/api/")));
 	const licenseFileName = hasFrontBase64 ? "driver_license_front.jpg" : row.driver_license_file || void 0;
 	const licenseBackFileName = hasBackBase64 ? "driver_license_back.jpg" : row.driver_license_back_file || void 0;
-	const licensePhotoFront = hasFrontBase64 ? `/api/bookings/${row.id}/download-license?side=front` : row.driver_license_file || void 0;
-	const licensePhotoBack = hasBackBase64 ? `/api/bookings/${row.id}/download-license?side=back` : row.driver_license_back_file || void 0;
+	const licensePhotoFront = hasFrontBase64 ? `/api/bookings/${row.id}/download-license?side=front` : isDirectPhotoUrl(row.driver_license_file) ? row.driver_license_file : void 0;
+	const licensePhotoBack = hasBackBase64 ? `/api/bookings/${row.id}/download-license?side=back` : isDirectPhotoUrl(row.driver_license_back_file) ? row.driver_license_back_file : void 0;
 	const isStaleMiamiLoc = (loc) => !loc || loc.includes("Miami") || loc.includes("Main Garage");
 	const defaultHub = cachedHubAddress || "36 Triq Il-Kbira, Mgarr, Malta";
 	const cleanPickupLoc = !isStaleMiamiLoc(row.pickup_location) ? row.pickup_location : defaultHub;
@@ -56796,7 +56797,7 @@ app.post("/api/bookings", optionalAuth, async (req, res) => {
             ?, ?,
             ?, ?
           )
-        `).run(id, b.customer?.firstName || "Guest", b.customer?.lastName || "Customer", (b.customer?.email || "customer@example.com").trim().toLowerCase(), b.customer?.phone || "+356 99827192", b.driver?.dateOfBirth || null, b.driver?.licenseNumber || null, b.driver?.licenseState || null, b.driver?.licenseExpiry || null, b.driver?.licensePhotoFront || b.driver?.licenseFileName || "dl_front_default.jpg", b.driver?.licensePhotoBack || b.driver?.licenseBackFileName || "dl_back_default.jpg", b.driver?.selfieFileName || null, b.pickupLocation && !b.pickupLocation.includes("Miami") ? b.pickupLocation : cachedHubAddress || "36 Triq Il-Kbira, Mgarr, Malta", b.returnLocation && !b.returnLocation.includes("Miami") ? b.returnLocation : cachedHubAddress || "36 Triq Il-Kbira, Mgarr, Malta", pickupDate, returnDate, b.requestedCategory || "Sedan", matchedCarId, status, Number(b.totalAmount) || 0, createdAtValue, validUserId, b.notes || (b.tripReason ? `Trip Purpose: ${b.tripReason}` : null), validPromoCode, b.tripReason || b.trip_reason || "Travel & Leisure", b.deliveryType || "garage", b.deliveryLocationCustom || null, Number(b.deliveryFee) || 0, b.returnType || "garage", b.returnLocationCustom || null, Number(b.returnFee) || 0, b.optionalServices ? JSON.stringify(b.optionalServices) : null, Number(b.optionalServicesCost) || 0, Number(b.securityDeposit) || 700, b.remarks || null, b.clientSignature || null, b.conditionPins && b.conditionPins.length > 0 ? JSON.stringify(b.conditionPins) : null, b.conditionPhotos && b.conditionPhotos.length > 0 ? JSON.stringify(b.conditionPhotos) : null, b.deliveryCoordinates ? JSON.stringify(b.deliveryCoordinates) : null, b.returnCoordinates ? JSON.stringify(b.returnCoordinates) : null);
+        `).run(id, b.customer?.firstName || "Guest", b.customer?.lastName || "Customer", (b.customer?.email || "customer@example.com").trim().toLowerCase(), b.customer?.phone || "+356 99827192", b.driver?.dateOfBirth || null, b.driver?.licenseNumber || null, b.driver?.licenseState || null, b.driver?.licenseExpiry || null, b.driver?.licensePhotoFront || b.driver?.licenseFileName || null, b.driver?.licensePhotoBack || b.driver?.licenseBackFileName || null, b.driver?.selfieFileName || null, b.pickupLocation && !b.pickupLocation.includes("Miami") ? b.pickupLocation : cachedHubAddress || "36 Triq Il-Kbira, Mgarr, Malta", b.returnLocation && !b.returnLocation.includes("Miami") ? b.returnLocation : cachedHubAddress || "36 Triq Il-Kbira, Mgarr, Malta", pickupDate, returnDate, b.requestedCategory || "Sedan", matchedCarId, status, Number(b.totalAmount) || 0, createdAtValue, validUserId, b.notes || (b.tripReason ? `Trip Purpose: ${b.tripReason}` : null), validPromoCode, b.tripReason || b.trip_reason || "Travel & Leisure", b.deliveryType || "garage", b.deliveryLocationCustom || null, Number(b.deliveryFee) || 0, b.returnType || "garage", b.returnLocationCustom || null, Number(b.returnFee) || 0, b.optionalServices ? JSON.stringify(b.optionalServices) : null, Number(b.optionalServicesCost) || 0, Number(b.securityDeposit) || 700, b.remarks || null, b.clientSignature || null, b.conditionPins && b.conditionPins.length > 0 ? JSON.stringify(b.conditionPins) : null, b.conditionPhotos && b.conditionPhotos.length > 0 ? JSON.stringify(b.conditionPhotos) : null, b.deliveryCoordinates ? JSON.stringify(b.deliveryCoordinates) : null, b.returnCoordinates ? JSON.stringify(b.returnCoordinates) : null);
 			return await tx.prepare("SELECT * FROM bookings WHERE id = ?").get(id);
 		});
 		try {
@@ -56830,11 +56831,11 @@ app.get("/api/bookings/:id/download-license", requireAuth, async (req, res) => {
 	const fullName = `${booking.customer_first_name} ${booking.customer_last_name}`.trim();
 	const cleanName = fullName.replace(/[^a-zA-Z0-9]+/g, "_");
 	const targetPhoto = side === "back" ? booking.driver_license_back_file : booking.driver_license_file;
-	if (side !== "certificate" && targetPhoto && targetPhoto.startsWith("data:image/")) {
-		const match = targetPhoto.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
+	if (side !== "certificate" && targetPhoto && (targetPhoto.startsWith("data:image/") || targetPhoto.startsWith("data:application/pdf"))) {
+		const match = targetPhoto.match(/^data:((?:image\/[a-zA-Z0-9+.-]+)|application\/pdf);base64,(.+)$/);
 		if (match) {
 			const mimeType = match[1];
-			const ext = mimeType.includes("png") ? "png" : mimeType.includes("webp") ? "webp" : "jpg";
+			const ext = mimeType.includes("pdf") ? "pdf" : mimeType.includes("png") ? "png" : mimeType.includes("webp") ? "webp" : "jpg";
 			const buffer = Buffer.from(match[2], "base64");
 			const filename = `DL_${side.toUpperCase()}_${cleanName}_${booking.id}.${ext}`;
 			const isDownload = req.query.download === "1";

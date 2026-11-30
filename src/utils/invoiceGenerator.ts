@@ -15,6 +15,25 @@ export interface InvoiceSettings {
   google_maps_url?: string
 }
 
+export type BookingInvoiceState = "released" | "cancelled" | "hidden"
+
+/**
+ * Determines whether an official invoice is released, cancelled/voided, or still hidden
+ * pending admin approval, key handover, return, and final inspection.
+ */
+export function getBookingInvoiceState(
+  booking?: Pick<BookingRecord, "status"> | null,
+): BookingInvoiceState {
+  const s = String(booking?.status || "").toLowerCase()
+  if (s.includes("cancelled") || s.includes("declined")) {
+    return "cancelled"
+  }
+  if (s.includes("completed") || s.includes("returned")) {
+    return "released"
+  }
+  return "hidden"
+}
+
 function drawCarSchematic(
   ctx: CanvasRenderingContext2D,
   baseX: number,
@@ -489,21 +508,77 @@ export async function generateBookingInvoicePng(
   ctx.fillStyle = "#9A3412"
   ctx.fillText("If Rental will be extended please advise before", 70, currentY)
 
+  const invoiceState = getBookingInvoiceState(booking)
+  const isCancelled = invoiceState === "cancelled"
+  const damageFeeNum = Number(booking.checklistIn?.damageFee) || 0
+  const hasDamage = Boolean(booking.checklistIn?.damageFound || damageFeeNum > 0)
+
+  // Status Stamp Banner (Top Center)
+  if (isCancelled) {
+    ctx.save()
+    ctx.fillStyle = "#FEE2E2"
+    ctx.strokeStyle = "#DC2626"
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.roundRect(430, 56, 300, 44, 8)
+    ctx.fill()
+    ctx.stroke()
+    ctx.fillStyle = "#B91C1C"
+    ctx.font = "900 18px 'Helvetica Neue', Arial, sans-serif"
+    ctx.textAlign = "center"
+    ctx.fillText("CANCELLED — NO CHARGE", 580, 84)
+    ctx.restore()
+  } else if (invoiceState === "released") {
+    ctx.save()
+    ctx.fillStyle = hasDamage ? "#FEF3C7" : "#DCFCE7"
+    ctx.strokeStyle = hasDamage ? "#D97706" : "#16A34A"
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.roundRect(430, 56, 300, 44, 8)
+    ctx.fill()
+    ctx.stroke()
+    ctx.fillStyle = hasDamage ? "#B45309" : "#15803D"
+    ctx.font = "900 16px 'Helvetica Neue', Arial, sans-serif"
+    ctx.textAlign = "center"
+    ctx.fillText(
+      hasDamage ? "AUDITED • DAMAGE BILLED" : "PAID & AUDITED • CLEARED",
+      580,
+      84,
+    )
+    ctx.restore()
+  }
+
   // ==========================================
   // FINANCIAL SECTION & 5-VIEW DIAGRAM
   // ==========================================
   const financeY = currentY + 50
   const dailyRate = car?.pricePerDay ? `€${car.pricePerDay}` : "€75"
-  const depositVal = booking.securityDeposit != null ? `€${booking.securityDeposit}` : "€700"
-  const deliveryFeeVal = booking.deliveryFee != null && booking.deliveryFee > 0 ? `€${booking.deliveryFee}` : "€0"
-  const returnFeeVal = booking.returnFee != null && booking.returnFee > 0 ? `€${booking.returnFee}` : "€0"
-  const totalSumVal = `€${Number(booking.totalAmount || 0).toFixed(2)}`
+  const depositVal = isCancelled
+    ? "Voided"
+    : booking.securityDeposit != null
+      ? `€${booking.securityDeposit}`
+      : "€700"
+  const deliveryFeeVal = isCancelled
+    ? "€0"
+    : booking.deliveryFee != null && booking.deliveryFee > 0
+      ? `€${booking.deliveryFee}`
+      : "€0"
+  const returnFeeVal = isCancelled
+    ? "€0"
+    : booking.returnFee != null && booking.returnFee > 0
+      ? `€${booking.returnFee}`
+      : "€0"
+  const totalSumVal = isCancelled
+    ? "€0.00 (Cancelled)"
+    : `€${Number(booking.totalAmount || 0).toFixed(2)}`
 
   // Financial Rows (Left Side)
   const fLeftX = 70
   let fRowY = financeY
+  const fStep = hasDamage && !isCancelled ? 44 : 50
 
   // The Sum of €___ Per Day
+  ctx.textAlign = "left"
   ctx.font = "bold 20px 'Helvetica Neue', Arial, sans-serif"
   ctx.fillStyle = "#18181B"
   ctx.fillText("The Sum of", fLeftX, fRowY)
@@ -517,7 +592,7 @@ export async function generateBookingInvoicePng(
   ctx.fillText("Per Day", fLeftX + 230, fRowY)
 
   // Deposit of €___
-  fRowY += 50
+  fRowY += fStep
   ctx.fillText("Deposit of", fLeftX, fRowY)
   ctx.font = "bold 20px 'Courier New', monospace"
   ctx.fillText(depositVal, fLeftX + 115, fRowY)
@@ -527,7 +602,7 @@ export async function generateBookingInvoicePng(
   ctx.stroke()
 
   // Delivery to location Fee €___
-  fRowY += 50
+  fRowY += fStep
   ctx.font = "bold 20px 'Helvetica Neue', Arial, sans-serif"
   ctx.fillText("Delivery to location Fee", fLeftX, fRowY)
   ctx.font = "bold 20px 'Courier New', monospace"
@@ -538,7 +613,7 @@ export async function generateBookingInvoicePng(
   ctx.stroke()
 
   // Return to location Fee €___
-  fRowY += 50
+  fRowY += fStep
   ctx.font = "bold 20px 'Helvetica Neue', Arial, sans-serif"
   ctx.fillText("Return to location Fee", fLeftX, fRowY)
   ctx.font = "bold 20px 'Courier New', monospace"
@@ -548,20 +623,36 @@ export async function generateBookingInvoicePng(
   ctx.lineTo(fLeftX + 380, fRowY + 4)
   ctx.stroke()
 
+  // Damage Assessment Fee (if reported during return inspection)
+  if (!isCancelled && hasDamage) {
+    fRowY += fStep
+    ctx.font = "bold 20px 'Helvetica Neue', Arial, sans-serif"
+    ctx.fillStyle = "#B91C1C"
+    ctx.fillText("Damage Assessment", fLeftX, fRowY)
+    ctx.font = "bold 20px 'Courier New', monospace"
+    ctx.fillText(`+€${damageFeeNum.toFixed(2)}`, fLeftX + 220, fRowY)
+    ctx.beginPath()
+    ctx.moveTo(fLeftX + 215, fRowY + 4)
+    ctx.lineTo(fLeftX + 460, fRowY + 4)
+    ctx.stroke()
+    ctx.fillStyle = "#18181B"
+  }
+
   // Total Sum €___
-  fRowY += 50
+  fRowY += fStep
   ctx.font = "900 22px 'Helvetica Neue', Arial, sans-serif"
-  ctx.fillText("Total Sum", fLeftX, fRowY)
-  ctx.font = "bold 24px 'Courier New', monospace"
-  ctx.fillStyle = "#C2410C"
-  ctx.fillText(totalSumVal, fLeftX + 130, fRowY)
+  ctx.fillStyle = "#18181B"
+  ctx.fillText(isCancelled ? "Total Charged" : "Total Sum", fLeftX, fRowY)
+  ctx.font = "bold 22px 'Courier New', monospace"
+  ctx.fillStyle = isCancelled ? "#B91C1C" : "#C2410C"
+  ctx.fillText(totalSumVal, fLeftX + 160, fRowY)
   ctx.beginPath()
-  ctx.moveTo(fLeftX + 125, fRowY + 4)
-  ctx.lineTo(fLeftX + 350, fRowY + 4)
+  ctx.moveTo(fLeftX + 155, fRowY + 4)
+  ctx.lineTo(fLeftX + 430, fRowY + 4)
   ctx.stroke()
 
   // Optional Services
-  fRowY += 50
+  fRowY += fStep
   ctx.font = "bold 20px 'Helvetica Neue', Arial, sans-serif"
   ctx.fillStyle = "#18181B"
   ctx.fillText("Optional Services:", fLeftX, fRowY)
@@ -575,13 +666,18 @@ export async function generateBookingInvoicePng(
   ctx.lineTo(fLeftX + 460, fRowY + 4)
   ctx.stroke()
 
-  // Remarks
-  fRowY += 50
+  // Remarks / Damage Notes
+  fRowY += fStep
   ctx.font = "bold 20px 'Helvetica Neue', Arial, sans-serif"
   ctx.fillText("Remarks:", fLeftX, fRowY)
-  const remarksText = booking.remarks || booking.notes || "None"
-  ctx.font = "500 17px 'Courier New', monospace"
-  ctx.fillText(remarksText.slice(0, 36), fLeftX + 105, fRowY)
+  const damageSummary = hasDamage
+    ? `[${booking.checklistIn?.damageSeverity || "Damage"} - ${booking.checklistIn?.damageLocation || "Exterior"}] ${booking.checklistIn?.damageNotes || ""}`.trim()
+    : ""
+  const remarksText = isCancelled
+    ? "Cancelled / Declined — No charge"
+    : damageSummary || booking.remarks || booking.notes || "None"
+  ctx.font = "500 16px 'Courier New', monospace"
+  ctx.fillText(remarksText.slice(0, 38), fLeftX + 105, fRowY)
   ctx.beginPath()
   ctx.moveTo(fLeftX + 100, fRowY + 4)
   ctx.lineTo(fLeftX + 460, fRowY + 4)

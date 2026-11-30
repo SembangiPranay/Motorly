@@ -382,32 +382,50 @@ export default function AdminView({
   // 4. Confirm Return Inspection
   const handleConfirmReturn = async (data: {
     odometerIn: number
+    fuelIn: string
     cleanlinessPass: boolean
     damageFound: boolean
+    damageFee: number
+    damageSeverity: string
+    damageLocation: string
+    damageNotes: string
+    inspectionNotes: string
   }) => {
     if (!activeReturnBooking) return
     const bookingId = activeReturnBooking.id
     const carId = activeReturnBooking.matchedCarId
 
-    await api.returnInspection(bookingId, {
+    const res = await api.returnInspection(bookingId, {
       odometerIn: data.odometerIn,
-      fuelIn: "Full",
+      fuelIn: data.fuelIn || "Full (100%)",
       cleanlinessPass: data.cleanlinessPass,
       damageFound: data.damageFound,
+      damageFee: data.damageFee,
+      damageSeverity: data.damageSeverity,
+      damageLocation: data.damageLocation,
+      damageNotes: data.damageNotes,
+      inspectionNotes: data.inspectionNotes,
       staffSign: "Garage Inspection Lead",
     })
 
-    setBookings((prev) =>
-      prev.map((b) =>
-        b.id === bookingId
-          ? {
-              ...b,
-              status: "Completed" as BookingStatus,
-              odometerIn: data.odometerIn,
-            }
-          : b
+    if (res?.booking) {
+      setBookings((prev) =>
+        prev.map((b) => (b.id === bookingId ? res.booking : b)),
       )
-    )
+    } else {
+      setBookings((prev) =>
+        prev.map((b) =>
+          b.id === bookingId
+            ? {
+                ...b,
+                status: "Completed" as BookingStatus,
+                odometerIn: data.odometerIn,
+                fuelLevelIn: data.fuelIn,
+              }
+            : b,
+        ),
+      )
+    }
 
     const nextStatus: CarStatus = data.damageFound ? "Maintenance" : "Available"
     if (carId) {
@@ -420,16 +438,16 @@ export default function AdminView({
                 status: nextStatus,
                 currentOdometer: data.odometerIn,
               }
-            : c
-        )
+            : c,
+        ),
       )
     }
 
     setActiveReturnBooking(null)
     showToast(
       data.damageFound
-        ? "Vehicle return audited and routed to maintenance for service."
-        : "Vehicle checked in successfully! Ready for the next customer."
+        ? "Return audited with damage charges added. Final invoice released!"
+        : "Vehicle checked in cleanly & final invoice released to customer!",
     )
   }
 

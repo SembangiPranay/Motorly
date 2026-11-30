@@ -22,6 +22,7 @@ import {
   PhoneIcon,
 } from "../components/Icons"
 import { getWhatsAppUrls } from "../utils/whatsapp"
+import { getBookingInvoiceState } from "../utils/invoiceGenerator"
 import InvoiceModal from "../components/InvoiceModal"
 import GarageMapViewer from "../components/GarageMapViewer"
 import PitStopLogo from "../components/PitStopLogo"
@@ -1264,36 +1265,22 @@ export default function MyBookingsView({
                             </div>
 
                             <div className="space-y-2 mt-4">
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setSelectedVoucher({
-                                      booking: b,
-                                      car: matedCar,
-                                    })
-                                  }
-                                  className="w-full py-2 px-3 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
-                                >
-                                  <QrCodeIcon size={14} />
-                                  <span>Digital Boarding Voucher</span>
-                                </button>
-
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setSelectedCustomerInvoice({
-                                      booking: b,
-                                      car: matedCar,
-                                    })
-                                  }
-                                  className="w-full py-2 px-3 rounded-xl bg-orange-50 hover:bg-orange-100 text-[#F97316] border border-orange-200 text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer"
-                                  title="View full tax invoice document on-screen without downloading"
-                                >
-                                  <FileTextIcon size={14} />
-                                  <span>View Invoice Document</span>
-                                </button>
-                              </div>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setSelectedVoucher({
+                                    booking: b,
+                                    car: matedCar,
+                                  })
+                                }
+                                className="w-full py-2 px-3 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
+                              >
+                                <QrCodeIcon size={14} />
+                                <span>Digital Boarding Voucher</span>
+                              </button>
+                              <p className="text-[10px] text-stone-500 text-center font-medium">
+                                Final invoice is released after vehicle return &amp; admin inspection.
+                              </p>
 
                               <div className="flex gap-2">
                                 <button
@@ -1345,6 +1332,9 @@ export default function MyBookingsView({
                       const existingReview = myReviews.find(
                         (r) => r.bookingId === b.id,
                       )
+                      const invoiceState = getBookingInvoiceState(b)
+                      const isCancelledRow = invoiceState === "cancelled"
+                      const isReleasedRow = invoiceState === "released"
                       return (
                         <div key={b.id} className="p-4 rounded-xl border border-stone-200 bg-white shadow-2xs space-y-3">
                           <div className="flex items-start justify-between gap-2">
@@ -1353,13 +1343,17 @@ export default function MyBookingsView({
                               <span className="text-xs font-bold text-stone-800 block mt-0.5">{car ? car.name : b.requestedCategory || "Standard Vehicle"}</span>
                             </div>
                             <div className="text-right">
-                              <span className="font-mono font-black text-sm text-[#F97316] block leading-tight">€{b.totalAmount.toFixed(2)}</span>
+                              <span className={`font-mono font-black text-sm block leading-tight ${isCancelledRow ? "text-stone-400 line-through" : "text-[#F97316]"}`}>
+                                €{b.totalAmount.toFixed(2)}
+                              </span>
                               <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold mt-1 ${
-                                b.status === "Completed"
+                                isReleasedRow
                                   ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                                  : "bg-stone-100 text-stone-600"
+                                  : isCancelledRow
+                                    ? "bg-rose-50 text-rose-700 border border-rose-200"
+                                    : "bg-stone-100 text-stone-600"
                               }`}>
-                                {b.status === "Completed" ? "✓ Completed" : b.status}
+                                {isReleasedRow ? "✓ Completed" : isCancelledRow ? "✕ Cancelled" : b.status}
                               </span>
                             </div>
                           </div>
@@ -1379,14 +1373,26 @@ export default function MyBookingsView({
                           </div>
 
                           <div className="flex items-center gap-2 pt-1 flex-wrap">
-                            <button
-                              type="button"
-                              onClick={() => setSelectedCustomerInvoice({ booking: b, car })}
-                              className="flex-1 py-1.5 px-3 rounded-lg bg-orange-50 hover:bg-orange-100 text-[#F97316] font-bold text-xs border border-orange-200 flex items-center justify-center gap-1.5 transition cursor-pointer"
-                            >
-                              <FileTextIcon size={12} />
-                              <span>Invoice</span>
-                            </button>
+                            {isReleasedRow && (
+                              <button
+                                type="button"
+                                onClick={() => setSelectedCustomerInvoice({ booking: b, car })}
+                                className="flex-1 py-1.5 px-3 rounded-lg bg-orange-50 hover:bg-orange-100 text-[#F97316] font-bold text-xs border border-orange-200 flex items-center justify-center gap-1.5 transition cursor-pointer"
+                              >
+                                <FileTextIcon size={12} />
+                                <span>Invoice</span>
+                              </button>
+                            )}
+                            {isCancelledRow && (
+                              <button
+                                type="button"
+                                onClick={() => setSelectedCustomerInvoice({ booking: b, car })}
+                                className="flex-1 py-1.5 px-3 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs border border-rose-200 flex items-center justify-center gap-1.5 transition cursor-pointer"
+                              >
+                                <FileTextIcon size={12} />
+                                <span>Cancellation Notice</span>
+                              </button>
+                            )}
                             {b.checklistIn && (
                               <button
                                 type="button"
@@ -1396,13 +1402,15 @@ export default function MyBookingsView({
                                 Inspection
                               </button>
                             )}
-                            <button
-                              type="button"
-                              onClick={() => setSelectedVoucher({ booking: b, car })}
-                              className="py-1.5 px-2.5 rounded-lg font-bold text-xs text-stone-600 hover:text-stone-900 border border-stone-200 bg-white cursor-pointer"
-                            >
-                              Voucher
-                            </button>
+                            {!isCancelledRow && (
+                              <button
+                                type="button"
+                                onClick={() => setSelectedVoucher({ booking: b, car })}
+                                className="py-1.5 px-2.5 rounded-lg font-bold text-xs text-stone-600 hover:text-stone-900 border border-stone-200 bg-white cursor-pointer"
+                              >
+                                Voucher
+                              </button>
+                            )}
                             {reviewsEnabled && (
                               existingReview ? (
                                 <span className="py-1.5 px-3 rounded-lg bg-emerald-50 text-emerald-700 font-bold text-xs border border-emerald-200 flex items-center gap-1">
@@ -1447,6 +1455,9 @@ export default function MyBookingsView({
                           const existingReview = myReviews.find(
                             (r) => r.bookingId === b.id,
                           )
+                          const invoiceState = getBookingInvoiceState(b)
+                          const isCancelledRow = invoiceState === "cancelled"
+                          const isReleasedRow = invoiceState === "released"
                           return (
                             <tr
                               key={b.id}
@@ -1479,9 +1490,13 @@ export default function MyBookingsView({
                                   : b.requestedCategory || "Standard"}
                               </td>
                               <td className="px-5 py-3">
-                                {b.status === "Completed" ? (
+                                {isReleasedRow ? (
                                   <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                                     Completed
+                                  </span>
+                                ) : isCancelledRow ? (
+                                  <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                                    Cancelled
                                   </span>
                                 ) : (
                                   <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-stone-100 text-stone-600">
@@ -1489,25 +1504,49 @@ export default function MyBookingsView({
                                   </span>
                                 )}
                               </td>
-                              <td className="px-5 py-3 font-mono font-bold text-stone-900 text-right">
-                                €{b.totalAmount.toFixed(2)}
+                              <td className="px-5 py-3 font-mono font-bold text-right">
+                                {isCancelledRow ? (
+                                  <span className="text-stone-400">€0.00</span>
+                                ) : (
+                                  <span className="text-stone-900">
+                                    €{b.totalAmount.toFixed(2)}
+                                  </span>
+                                )}
                               </td>
                               <td className="px-5 py-3 text-center">
                                 <div className="flex items-center justify-center gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setSelectedCustomerInvoice({
-                                        booking: b,
-                                        car,
-                                      })
-                                    }
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-orange-50 text-[#F97316] hover:bg-[#F97316] hover:text-white font-bold text-[11px] transition cursor-pointer border border-orange-200"
-                                    title="View official printable trip invoice"
-                                  >
-                                    <FileTextIcon size={12} />
-                                    <span>Invoice</span>
-                                  </button>
+                                  {isReleasedRow && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setSelectedCustomerInvoice({
+                                          booking: b,
+                                          car,
+                                        })
+                                      }
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-orange-50 text-[#F97316] hover:bg-[#F97316] hover:text-white font-bold text-[11px] transition cursor-pointer border border-orange-200"
+                                      title="View official printable trip invoice"
+                                    >
+                                      <FileTextIcon size={12} />
+                                      <span>Invoice</span>
+                                    </button>
+                                  )}
+                                  {isCancelledRow && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setSelectedCustomerInvoice({
+                                          booking: b,
+                                          car,
+                                        })
+                                      }
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-600 hover:text-white font-bold text-[11px] transition cursor-pointer border border-rose-200"
+                                      title="View cancellation notice"
+                                    >
+                                      <FileTextIcon size={12} />
+                                      <span>Cancellation Notice</span>
+                                    </button>
+                                  )}
                                   {b.checklistIn && (
                                     <button
                                       type="button"
@@ -1532,14 +1571,16 @@ export default function MyBookingsView({
                                       </span>
                                     </button>
                                   )}
-                                  <button
-                                    onClick={() =>
-                                      setSelectedVoucher({ booking: b, car })
-                                    }
-                                    className="text-stone-500 hover:text-stone-900 font-semibold underline decoration-stone-300 text-[11px]"
-                                  >
-                                    Voucher
-                                  </button>
+                                  {!isCancelledRow && (
+                                    <button
+                                      onClick={() =>
+                                        setSelectedVoucher({ booking: b, car })
+                                      }
+                                      className="text-stone-500 hover:text-stone-900 font-semibold underline decoration-stone-300 text-[11px]"
+                                    >
+                                      Voucher
+                                    </button>
+                                  )}
                                 </div>
                               </td>
                               {reviewsEnabled && (

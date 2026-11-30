@@ -14,6 +14,7 @@ import {
   ArrowRightIcon,
 } from "../../components/Icons"
 import { getWhatsAppUrls } from "../../utils/whatsapp"
+import { getBookingInvoiceState } from "../../utils/invoiceGenerator"
 
 interface AdminOrdersViewProps {
   bookings: BookingRecord[]
@@ -537,6 +538,20 @@ export default function AdminOrdersView({
                             Cancelled
                           </span>
                         )}
+                        {(b.extensionStatus === "Requested" || b.extensionStatus === "Pending") && (
+                          <div className="mt-1">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300 whitespace-nowrap">
+                              +{b.extensionRequest?.extraDuration ?? 1} {b.extensionRequest?.unit ?? "days"} Ext. Req
+                            </span>
+                          </div>
+                        )}
+                        {b.extensionStatus === "Quoted" && (
+                          <div className="mt-1">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-blue-100 text-blue-800 border border-blue-200 whitespace-nowrap">
+                              Ext. Quoted
+                            </span>
+                          </div>
+                        )}
                       </td>
 
                       {/* Col 7: Dispatch Actions */}
@@ -731,18 +746,28 @@ export default function AdminOrdersView({
 
             {/* Action Buttons in Modal */}
             <div className="flex items-center justify-end gap-2 pt-3 border-t border-stone-100">
-              <button
-                type="button"
-                onClick={() => {
-                  const b = selectedBookingForDetails
-                  setSelectedBookingForDetails(null)
-                  onOpenInvoice(b)
-                }}
-                className="px-3.5 py-2 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-bold transition flex items-center gap-1.5"
-              >
-                <FileTextIcon size={14} />
-                <span>View Invoice</span>
-              </button>
+              {getBookingInvoiceState(selectedBookingForDetails) !== "hidden" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const b = selectedBookingForDetails
+                    setSelectedBookingForDetails(null)
+                    onOpenInvoice(b)
+                  }}
+                  className={`px-3.5 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
+                    getBookingInvoiceState(selectedBookingForDetails) === "cancelled"
+                      ? "bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200"
+                      : "bg-stone-100 hover:bg-stone-200 text-stone-800"
+                  }`}
+                >
+                  <FileTextIcon size={14} />
+                  <span>
+                    {getBookingInvoiceState(selectedBookingForDetails) === "cancelled"
+                      ? "Cancellation Notice"
+                      : "View Invoice"}
+                  </span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setSelectedBookingForDetails(null)}

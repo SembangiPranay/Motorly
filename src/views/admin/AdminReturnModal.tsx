@@ -7,8 +7,14 @@ interface AdminReturnModalProps {
   car?: Car
   onConfirm: (data: {
     odometerIn: number
+    fuelIn: string
     cleanlinessPass: boolean
     damageFound: boolean
+    damageFee: number
+    damageSeverity: string
+    damageLocation: string
+    damageNotes: string
+    inspectionNotes: string
   }) => Promise<void>
   onClose: () => void
 }
@@ -21,12 +27,20 @@ export default function AdminReturnModal({
 }: AdminReturnModalProps) {
   const currentOdo = booking.odometerOut || car?.currentOdometer || 15000
   const [odometerIn, setOdometerIn] = useState<string>(String(currentOdo + 120))
+  const [fuelIn, setFuelIn] = useState<string>("Full (100%)")
   const [cleanlinessPass, setCleanlinessPass] = useState(true)
   const [damageFound, setDamageFound] = useState(false)
+  const [damageFee, setDamageFee] = useState<string>("0")
+  const [damageSeverity, setDamageSeverity] = useState<string>("Minor Cosmetic")
+  const [damageLocation, setDamageLocation] = useState<string>("Rear Bumper")
+  const [damageNotes, setDamageNotes] = useState<string>("")
+  const [inspectionNotes, setInspectionNotes] = useState<string>("")
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const customerName = `${booking.customer?.firstName || ""} ${booking.customer?.lastName || ""}`.trim() || "Valued Customer"
+  const customerName =
+    `${booking.customer?.firstName || ""} ${booking.customer?.lastName || ""}`.trim() ||
+    "Valued Customer"
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -35,13 +49,25 @@ export default function AdminReturnModal({
       setError("Please enter a valid return odometer reading.")
       return
     }
+    const parsedFee = damageFound ? Math.max(0, Number(damageFee) || 0) : 0
+    if (damageFound && isNaN(Number(damageFee))) {
+      setError("Please enter a valid numeric damage assessment fee.")
+      return
+    }
+
     setIsSubmitting(true)
     setError(null)
     try {
       await onConfirm({
         odometerIn: num,
+        fuelIn,
         cleanlinessPass,
         damageFound,
+        damageFee: parsedFee,
+        damageSeverity: damageFound ? damageSeverity : "",
+        damageLocation: damageFound ? damageLocation : "",
+        damageNotes: damageFound ? damageNotes.trim() : "",
+        inspectionNotes: inspectionNotes.trim(),
       })
     } catch (err: any) {
       setError(err?.message || "Failed to complete return audit.")
@@ -53,9 +79,9 @@ export default function AdminReturnModal({
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn"
+      className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto animate-fadeIn"
     >
-      <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-stone-200 space-y-4">
+      <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-stone-200 space-y-4 my-auto max-h-[92vh] overflow-y-auto">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-stone-100 pb-3">
           <div className="flex items-center gap-2.5">
@@ -64,17 +90,21 @@ export default function AdminReturnModal({
             </div>
             <div>
               <h3 className="text-sm font-bold text-stone-900">
-                Vehicle Return & Check-In Audit
+                Vehicle Return &amp; Final Check-In Audit
               </h3>
               <p className="text-[11px] text-stone-500">
-                Booking: <span className="font-mono font-bold text-stone-700">{booking.id}</span>
+                Booking:{" "}
+                <span className="font-mono font-bold text-stone-700">
+                  {booking.id}
+                </span>{" "}
+                • Finalizing releases invoice to customer
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="w-7 h-7 rounded-lg bg-stone-100 text-stone-500 hover:text-stone-900 flex items-center justify-center font-bold text-xs"
+            className="w-7 h-7 rounded-lg bg-stone-100 text-stone-500 hover:text-stone-900 flex items-center justify-center font-bold text-xs cursor-pointer"
           >
             ✕
           </button>
@@ -95,27 +125,51 @@ export default function AdminReturnModal({
           <div className="flex items-center justify-between">
             <span className="text-stone-500 font-medium">Vehicle:</span>
             <span className="font-bold text-stone-900">
-              {car ? car.name : "Vehicle"} {car?.plateNumber && `(${car.plateNumber})`}
+              {car ? car.name : "Vehicle"}{" "}
+              {car?.plateNumber && `(${car.plateNumber})`}
             </span>
           </div>
           <div className="flex items-center justify-between">
-            <span className="text-stone-500 font-medium">Departure Odometer:</span>
-            <span className="font-mono text-stone-700">{currentOdo.toLocaleString()} km</span>
+            <span className="text-stone-500 font-medium">
+              Departure Odometer:
+            </span>
+            <span className="font-mono text-stone-700">
+              {currentOdo.toLocaleString()} km
+            </span>
           </div>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">
-              Final Return Odometer (km)
-            </label>
-            <input
-              type="text"
-              required
-              value={odometerIn}
-              onChange={(e) => setOdometerIn(e.target.value)}
-              className="w-full h-9 px-3 text-xs font-mono font-bold bg-stone-50 rounded-lg border border-stone-200 text-stone-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-stone-400"
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">
+                Final Return Odometer (km)
+              </label>
+              <input
+                type="text"
+                required
+                value={odometerIn}
+                onChange={(e) => setOdometerIn(e.target.value)}
+                className="w-full h-9 px-3 text-xs font-mono font-bold bg-stone-50 rounded-lg border border-stone-200 text-stone-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-stone-400"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">
+                Return Fuel Level
+              </label>
+              <select
+                value={fuelIn}
+                onChange={(e) => setFuelIn(e.target.value)}
+                className="w-full h-9 px-3 text-xs font-semibold bg-stone-50 rounded-lg border border-stone-200 text-stone-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-stone-400"
+              >
+                <option value="Full (100%)">Full (100%)</option>
+                <option value="3/4 (75%)">3/4 (75%)</option>
+                <option value="1/2 (50%)">1/2 (50%)</option>
+                <option value="1/4 (25%)">1/4 (25%)</option>
+                <option value="Empty (<10%)">Empty (&lt;10%)</option>
+              </select>
+            </div>
           </div>
 
           <div className="space-y-2 pt-1">
@@ -126,7 +180,7 @@ export default function AdminReturnModal({
                 onChange={(e) => setCleanlinessPass(e.target.checked)}
                 className="rounded border-stone-300 text-emerald-600 focus:ring-emerald-500 w-4 h-4"
               />
-              <span>Cabin is clean & fuel tank filled</span>
+              <span>Cabin is clean &amp; vehicle interior cleared</span>
             </label>
 
             <label className="flex items-center gap-2 cursor-pointer text-xs text-stone-800">
@@ -136,26 +190,124 @@ export default function AdminReturnModal({
                 onChange={(e) => setDamageFound(e.target.checked)}
                 className="rounded border-stone-300 text-amber-600 focus:ring-amber-500 w-4 h-4"
               />
-              <span className={damageFound ? "text-amber-800 font-bold" : ""}>
-                New dents / damage detected (Send vehicle to Maintenance Bay)
+              <span className={damageFound ? "text-rose-700 font-bold" : ""}>
+                Report damage / repair charges (added to final invoice)
               </span>
             </label>
           </div>
+
+          {damageFound && (
+            <div className="p-3.5 rounded-xl bg-rose-50/80 border border-rose-200 space-y-3 animate-fadeIn">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-rose-800">
+                <AlertTriangleIcon size={14} className="text-rose-600" />
+                <span>Damage Assessment &amp; Invoice Line Item</span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div>
+                  <label className="block text-[10px] font-bold text-rose-800 uppercase mb-1">
+                    Damage Fee (€) *
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    required
+                    value={damageFee}
+                    onChange={(e) => setDamageFee(e.target.value)}
+                    placeholder="e.g. 150"
+                    className="w-full h-9 px-2.5 text-xs font-mono font-bold bg-white rounded-lg border border-rose-300 text-stone-900 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold text-rose-800 uppercase mb-1">
+                    Severity
+                  </label>
+                  <select
+                    value={damageSeverity}
+                    onChange={(e) => setDamageSeverity(e.target.value)}
+                    className="w-full h-9 px-2 text-xs bg-white rounded-lg border border-rose-300 text-stone-900 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                  >
+                    <option value="Minor Cosmetic">Minor Cosmetic</option>
+                    <option value="Moderate Dent / Scratch">
+                      Moderate Dent / Scratch
+                    </option>
+                    <option value="Major Structural">Major Structural</option>
+                    <option value="Interior / Cleaning Fee">
+                      Interior / Cleaning Fee
+                    </option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold text-rose-800 uppercase mb-1">
+                    Affected Area
+                  </label>
+                  <select
+                    value={damageLocation}
+                    onChange={(e) => setDamageLocation(e.target.value)}
+                    className="w-full h-9 px-2 text-xs bg-white rounded-lg border border-rose-300 text-stone-900 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                  >
+                    <option value="Front Bumper">Front Bumper</option>
+                    <option value="Rear Bumper">Rear Bumper</option>
+                    <option value="Driver Side">Driver Side</option>
+                    <option value="Passenger Side">Passenger Side</option>
+                    <option value="Windshield / Glass">
+                      Windshield / Glass
+                    </option>
+                    <option value="Wheels / Tires">Wheels / Tires</option>
+                    <option value="Interior Cabin">Interior Cabin</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold text-rose-800 uppercase mb-1">
+                  Damage Description (shown on customer invoice)
+                </label>
+                <textarea
+                  rows={2}
+                  value={damageNotes}
+                  onChange={(e) => setDamageNotes(e.target.value)}
+                  placeholder="Describe scratch, dent, or cleaning issue..."
+                  className="w-full p-2.5 text-xs bg-white rounded-lg border border-rose-300 text-stone-900 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                />
+              </div>
+            </div>
+          )}
+
+          {!damageFound && (
+            <div>
+              <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">
+                Final Audit Notes (Optional)
+              </label>
+              <input
+                type="text"
+                value={inspectionNotes}
+                onChange={(e) => setInspectionNotes(e.target.value)}
+                placeholder="Vehicle checked and returned in good condition"
+                className="w-full h-9 px-3 text-xs bg-stone-50 rounded-lg border border-stone-200 text-stone-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-stone-400"
+              />
+            </div>
+          )}
 
           <div className="flex items-center justify-end gap-2 pt-2 border-t border-stone-100">
             <button
               type="button"
               onClick={onClose}
-              className="px-3 py-1.5 rounded-lg text-xs font-semibold text-stone-600 hover:bg-stone-100 transition"
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold text-stone-600 hover:bg-stone-100 transition cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-2xs disabled:opacity-50"
+              className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-2xs disabled:opacity-50 cursor-pointer"
             >
-              {isSubmitting ? "Completing..." : "Complete Return & Close Audit"}
+              {isSubmitting
+                ? "Finalizing & Releasing Invoice..."
+                : "Complete Audit & Release Invoice"}
             </button>
           </div>
         </form>

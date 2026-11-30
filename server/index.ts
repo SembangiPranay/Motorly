@@ -729,6 +729,14 @@ function formatBookingRow(row: any) {
     row.driver_license_back_file &&
     row.driver_license_back_file.startsWith("data:")
 
+  const isDirectPhotoUrl = (val?: string | null) =>
+    Boolean(
+      val &&
+        (val.startsWith("http://") ||
+          val.startsWith("https://") ||
+          val.startsWith("/api/")),
+    )
+
   const licenseFileName = hasFrontBase64
     ? "driver_license_front.jpg"
     : row.driver_license_file || undefined
@@ -738,10 +746,14 @@ function formatBookingRow(row: any) {
 
   const licensePhotoFront = hasFrontBase64
     ? `/api/bookings/${row.id}/download-license?side=front`
-    : row.driver_license_file || undefined
+    : isDirectPhotoUrl(row.driver_license_file)
+      ? row.driver_license_file
+      : undefined
   const licensePhotoBack = hasBackBase64
     ? `/api/bookings/${row.id}/download-license?side=back`
-    : row.driver_license_back_file || undefined
+    : isDirectPhotoUrl(row.driver_license_back_file)
+      ? row.driver_license_back_file
+      : undefined
 
   const isStaleMiamiLoc = (loc?: string) =>
     !loc || loc.includes("Miami") || loc.includes("Main Garage")
@@ -3097,10 +3109,10 @@ app.post(
               b.driver?.licenseExpiry || null,
               b.driver?.licensePhotoFront ||
                 b.driver?.licenseFileName ||
-                "dl_front_default.jpg",
+                null,
               b.driver?.licensePhotoBack ||
                 b.driver?.licenseBackFileName ||
-                "dl_back_default.jpg",
+                null,
               b.driver?.selfieFileName || null,
               b.pickupLocation && !b.pickupLocation.includes("Miami")
                 ? b.pickupLocation
@@ -3211,18 +3223,21 @@ app.get(
     if (
       side !== "certificate" &&
       targetPhoto &&
-      targetPhoto.startsWith("data:image/")
+      (targetPhoto.startsWith("data:image/") ||
+        targetPhoto.startsWith("data:application/pdf"))
     ) {
       const match = targetPhoto.match(
-        /^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/,
+        /^data:((?:image\/[a-zA-Z0-9+.-]+)|application\/pdf);base64,(.+)$/,
       )
       if (match) {
         const mimeType = match[1]
-        const ext = mimeType.includes("png")
-          ? "png"
-          : mimeType.includes("webp")
-            ? "webp"
-            : "jpg"
+        const ext = mimeType.includes("pdf")
+          ? "pdf"
+          : mimeType.includes("png")
+            ? "png"
+            : mimeType.includes("webp")
+              ? "webp"
+              : "jpg"
         const buffer = Buffer.from(match[2], "base64")
         const filename = `DL_${side.toUpperCase()}_${cleanName}_${booking.id}.${ext}`
 

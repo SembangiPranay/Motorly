@@ -68,6 +68,7 @@ export default function MaltaLocationMapPicker({
 
   const [activeMapStyle, setActiveMapStyle] = useState<MapStyle>("roadmap")
   const [isLocating, setIsLocating] = useState(false)
+  const [locationError, setLocationError] = useState<string | null>(null)
   const [isGeocoding, setIsGeocoding] = useState(false)
   const [isSearching, setIsSearching] = useState(false)
   const [activePreset, setActivePreset] = useState<string | null>(null)
@@ -325,12 +326,17 @@ export default function MaltaLocationMapPicker({
 
   // Handle "Use My Live Location" button
   const handleUseLiveLocation = () => {
-    if (!navigator.geolocation) return
+    setLocationError(null)
+    if (!navigator.geolocation) {
+      setLocationError("Location detection is not supported by your browser.")
+      return
+    }
 
     setIsLocating(true)
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setIsLocating(false)
+        setLocationError(null)
         const lat = Number(pos.coords.latitude.toFixed(5))
         const lng = Number(pos.coords.longitude.toFixed(5))
         setActivePreset(null)
@@ -338,6 +344,7 @@ export default function MaltaLocationMapPicker({
       },
       () => {
         setIsLocating(false)
+        setLocationError("Unable to access GPS location. Please allow location permission or type an address.")
       },
       { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
     )
@@ -444,7 +451,10 @@ export default function MaltaLocationMapPicker({
         <input
           type="text"
           value={addressText}
-          onChange={(e) => onAddressChange(e.target.value)}
+          onChange={(e) => {
+            setLocationError(null)
+            onAddressChange(e.target.value)
+          }}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault()
@@ -452,26 +462,28 @@ export default function MaltaLocationMapPicker({
             }
           }}
           placeholder={placeholder}
-          className="w-full pl-8 pr-20 py-2 bg-stone-50/80 hover:bg-stone-50 focus:bg-white border border-stone-200 focus:border-[#F97316] rounded-xl text-xs sm:text-sm font-medium text-stone-900 focus:outline-none focus:ring-2 focus:ring-orange-500/20 transition-all placeholder:text-stone-400"
+          className="w-full pl-8 pr-36 py-2 bg-stone-50/80 hover:bg-stone-50 focus:bg-white border border-stone-200 focus:border-[#F97316] rounded-xl text-xs sm:text-sm font-medium text-stone-900 focus:outline-none focus:ring-2 focus:ring-orange-500/20 transition-all placeholder:text-stone-400"
         />
 
-        <div className="absolute right-1.5 flex items-center gap-1">
-          {/* Live GPS button */}
+        <div className="absolute right-1.5 flex items-center gap-1.5">
+          {/* Live GPS Location Button */}
           <button
             type="button"
             onClick={handleUseLiveLocation}
             disabled={isLocating}
-            title="Use my live location"
-            className="p-1.5 text-stone-400 hover:text-orange-600 hover:bg-orange-50 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+            title="Use my current GPS location"
+            aria-label="Use my current GPS location"
+            className="px-2 py-1 bg-orange-50 hover:bg-orange-100 text-orange-600 border border-orange-200/90 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50 shadow-2xs"
           >
             {isLocating ? (
               <span className="w-3.5 h-3.5 border-2 border-orange-500 border-t-transparent rounded-full animate-spin block" />
             ) : (
-              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                <circle cx="12" cy="12" r="3" />
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 2v3m0 14v3M2 12h3m14 0h3" />
+              <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 21s-6-5.686-6-10a6 6 0 1 1 12 0c0 4.314-6 10-6 10z" />
+                <circle cx="12" cy="11" r="2.2" fill="currentColor" />
               </svg>
             )}
+            <span className="hidden sm:inline">{isLocating ? "Locating..." : "Locate"}</span>
           </button>
 
           {/* Search Action Button */}
@@ -485,6 +497,12 @@ export default function MaltaLocationMapPicker({
           </button>
         </div>
       </div>
+
+      {locationError && (
+        <p className="text-[11px] font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+          {locationError}
+        </p>
+      )}
 
       {/* Clean Quick Location Chips */}
       <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar text-xs">

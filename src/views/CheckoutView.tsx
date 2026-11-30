@@ -272,13 +272,23 @@ export default function CheckoutView({
       const file = e.target.files[0]
       setIsUploading(true)
       try {
-        const compressedDataUrl = await compressImage(file, 1200, 0.8)
+        const isPdf =
+          file.type === "application/pdf" ||
+          file.name.toLowerCase().endsWith(".pdf")
+        const dataUrl = isPdf
+          ? await new Promise<string>((resolve) => {
+              const r = new FileReader()
+              r.onload = () => resolve((r.result as string) || "")
+              r.onerror = () => resolve("")
+              r.readAsDataURL(file)
+            })
+          : await compressImage(file, 1200, 0.8)
         if (isBack) {
           setUploadedBackFile(file.name)
-          setUploadedBackDataUrl(compressedDataUrl)
+          setUploadedBackDataUrl(dataUrl || null)
         } else {
           setUploadedFile(file.name)
-          setUploadedFrontDataUrl(compressedDataUrl)
+          setUploadedFrontDataUrl(dataUrl || null)
         }
       } catch (err) {
         console.warn("Image compression failed, using fallback", err)
@@ -503,6 +513,20 @@ export default function CheckoutView({
         )
         return
       }
+    }
+
+    if (!uploadedFrontDataUrl) {
+      alert(
+        "Please upload the Front photo of your Driver's License before submitting your reservation.",
+      )
+      return
+    }
+
+    if (!uploadedBackDataUrl) {
+      alert(
+        "Please upload the Back photo of your Driver's License before submitting your reservation.",
+      )
+      return
     }
 
     if (!availabilityCheck.isAvailable) {
