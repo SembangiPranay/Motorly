@@ -4,6 +4,7 @@ import { db } from "../db.ts"
 import { type JwtUserPayload, requireAdmin, requireAuth, canAccessBooking } from "../auth.ts"
 import { formatCarRow, formatBookingRow } from "../serializers.ts"
 import { findVehicleBookingConflict } from "../booking-rules.ts"
+import { parseHandover, parseInspectionFuel, parseInspectionOdometer } from "../../src/utils/inspection.ts"
 import {
   notifyBookingApproved,
   notifyBookingDeclined,
@@ -162,18 +163,16 @@ router.post("/bookings/:id/decline", requireAdmin, async (req, res) => {
 router.post("/bookings/:id/handover-keys", requireAdmin, async (req, res) => {
   const bookingId = req.params.id
   const {
-    odometerOut,
     odometerUnit,
     odometerPhoto,
     odometerNotes,
-    fuelOut,
     exteriorClean,
     tiresInspected,
     staffSign,
     conditionPhotos,
     conditionPins,
     conditionNotes,
-  } = req.body
+  } = req.body || {}
 
   const booking = (await db.prepare("SELECT * FROM bookings WHERE id = ?").get(bookingId)) as any
   if (!booking) {
@@ -202,16 +201,17 @@ router.post("/bookings/:id/handover-keys", requireAdmin, async (req, res) => {
     })
   }
 
+  const handover = parseHandover(req.body || {})
+  if (handover.error) return res.status(400).json({ error: handover.error })
+
   const nowIso = new Date().toISOString()
   const checklistObj = {
-    odometerOut: Number(odometerOut) || 14250,
-    odometerUnit: odometerUnit || "mi",
+    ...handover,
+    odometerUnit: odometerUnit === "mi" ? "mi" : "km",
     odometerPhoto: odometerPhoto || null,
     odometerNotes: odometerNotes || "",
-    fuelOut: fuelOut || "100%",
-    exteriorClean: Boolean(exteriorClean !== false),
-    tiresInspected: Boolean(tiresInspected !== false),
-    keysGiven: true,
+    exteriorClean: typeof exteriorClean === "boolean" ? exteriorClean : undefined,
+    tiresInspected: typeof tiresInspected === "boolean" ? tiresInspected : undefined,
     staffSign: staffSign || "Fleet Manager / Operations Desk",
     timestamp: nowIso,
   }
@@ -352,7 +352,7 @@ router.post("/bookings/:id/return-inspection", requireAdmin, async (req, res) =>
     damageLocation,
     damagePhotos,
     damageFee,
-  } = req.body
+  } = req.body || {}
 
   const booking = (await db.prepare("SELECT * FROM bookings WHERE id = ?").get(bookingId)) as any
   if (!booking) {
@@ -369,27 +369,39 @@ router.post("/bookings/:id/return-inspection", requireAdmin, async (req, res) =>
   }
 
   // State Machine Guard: Only vehicles in "Checked Out" status can undergo return inspection
-  if (booking.status !== "Checked Out") {
+  if (booking.status !== "Checked Out" && booking.status !== "Returned") {
     return res.status(400).json({
-      error: `Illegal state transition: Cannot perform return inspection on booking ${bookingId} with status "${booking.status}". Booking must be in "Checked Out" status.`,
+      error: `Cannot perform return inspection on booking ${bookingId} with status "${booking.status}".`,
     })
   }
 
+  const returnReading = parseInspectionOdometer(odometerIn)
+  if (returnReading === null) return res.status(400).json({ error: "Enter the measured return odometer reading." })
+  const departureReading = parseInspectionOdometer(booking.odometer_out)
+  if (departureReading !== null && returnReading < departureReading) {
+    return res.status(400).json({ error: "The return odometer cannot be lower than the departure reading." })
+  }
+  const returnFuel = parseInspectionFuel(fuelIn)
+  if (!returnFuel) return res.status(400).json({ error: "Enter the measured return fuel level." })
+  if (typeof cleanlinessPass !== "boolean" || typeof damageFound !== "boolean") {
+    return res.status(400).json({ error: "Record the cleanliness and damage inspection results." })
+  }
+
   const nowIso = new Date().toISOString()
-  const isDamage = Boolean(damageFound)
+  const isDamage = damageFound
   const checklistInObj = {
-    odometerIn: Number(odometerIn) || 14380,
-    fuelIn: fuelIn || "100%",
-    fuelLevelIn: fuelIn || "100%",
+    odometerIn: returnReading,
+    fuelIn: returnFuel,
+    fuelLevelIn: returnFuel,
     damageFound: isDamage,
     damageNotes: damageNotes || inspectionNotes || "",
     damageSeverity: damageSeverity || (isDamage ? "Minor Cosmetic" : ""),
     damageLocation: damageLocation || (isDamage ? "Exterior Panel" : ""),
     damagePhotos: Array.isArray(damagePhotos) ? damagePhotos.filter(Boolean) : [],
     damageFee: Number(damageFee) || 0,
-    cleanlinessPass: Boolean(cleanlinessPass !== false),
-    cleanlinessPassed: Boolean(cleanlinessPass !== false),
-    inspectionPassed: Boolean(inspectionPassed !== false),
+    cleanlinessPass,
+    cleanlinessPassed: cleanlinessPass,
+    inspectionPassed: cleanlinessPass && !isDamage && inspectionPassed !== false,
     staffSign: staffSign || "Garage Return Inspector",
     inspectorStaff: staffSign || "Garage Return Inspector",
     timestamp: nowIso,
@@ -397,7 +409,7 @@ router.post("/bookings/:id/return-inspection", requireAdmin, async (req, res) =>
 
   const finalNotes = isDamage
     ? `[DAMAGE REPORTED: ${checklistInObj.damageSeverity} - ${checklistInObj.damageLocation}] ${checklistInObj.damageNotes}`
-    : inspectionNotes || "Inspection passed clean with 0 damage."
+    : inspectionNotes || (cleanlinessPass ? "No new damage. Cabin clean." : "No new damage. Cabin needs cleaning.")
 
   const feeToAdd = Number(checklistInObj.damageFee) || 0
   if (!Number.isFinite(feeToAdd) || feeToAdd < 0) {
@@ -407,7 +419,7 @@ router.post("/bookings/:id/return-inspection", requireAdmin, async (req, res) =>
   const result = await db.withVehicleBookingLock(booking.matched_car_id, async (tx) => {
     const current = await tx.get("SELECT * FROM bookings WHERE id = ?", bookingId)
     if (current?.status === "Completed") return { booking: current, alreadyCompleted: true }
-    if (current?.status !== "Checked Out" || current.matched_car_id !== booking.matched_car_id)
+    if (current?.status !== booking.status || current.matched_car_id !== booking.matched_car_id)
       return null
 
     const newTotal = Number((Number(current.total_amount) + feeToAdd).toFixed(2))
@@ -415,7 +427,7 @@ router.post("/bookings/:id/return-inspection", requireAdmin, async (req, res) =>
       `
         UPDATE bookings SET status = 'Completed', checklist_in = ?, odometer_in = ?,
           fuel_level_in = ?, inspection_notes = ?, inspection_passed = ?, total_amount = ?
-        WHERE id = ? AND status = 'Checked Out' AND total_amount = ?
+        WHERE id = ? AND status = ? AND total_amount = ?
       `,
       JSON.stringify(checklistInObj),
       checklistInObj.odometerIn,
@@ -424,6 +436,7 @@ router.post("/bookings/:id/return-inspection", requireAdmin, async (req, res) =>
       checklistInObj.inspectionPassed ? 1 : 0,
       newTotal,
       bookingId,
+      current.status,
       current.total_amount,
     )
     if (!closed.changes) return null
@@ -636,6 +649,12 @@ router.patch("/bookings/:id/status", requireAdmin, async (req, res) => {
   }
 
   const newStatus = status || booking.status
+  if (newStatus !== booking.status && ["Checked Out", "Returned", "Completed"].includes(newStatus)) {
+    return res.status(400).json({ error: "Use the key handover or return inspection to update this rental status." })
+  }
+  if ([odometerOut, odometerIn, fuelLevelOut, fuelLevelIn].some((reading) => reading !== undefined)) {
+    return res.status(400).json({ error: "Record odometer and fuel readings in the key handover or return inspection." })
+  }
   const carId = booking.matched_car_id
   const newApprovedByAdmin =
     approvedByAdmin !== undefined
@@ -647,16 +666,8 @@ router.patch("/bookings/:id/status", requireAdmin, async (req, res) => {
         : booking.approved_by_admin
 
   // Synchronize vehicle status based on reservation lifecycle
-  if (carId) {
-    if (newStatus === "Checked Out") {
-      await db.prepare("UPDATE vehicles SET status = 'Rented' WHERE id = ?").run(carId)
-    } else if (newStatus === "Returned") {
-      await db.prepare("UPDATE vehicles SET status = 'Cleaning' WHERE id = ?").run(carId)
-    } else if (newStatus === "Completed") {
-      await db.prepare("UPDATE vehicles SET status = 'Available' WHERE id = ?").run(carId)
-    } else if (newStatus === "Cancelled") {
-      await db.prepare("UPDATE vehicles SET status = 'Available' WHERE id = ?").run(carId)
-    }
+  if (carId && newStatus === "Cancelled" && newStatus !== booking.status) {
+    await db.prepare("UPDATE vehicles SET status = 'Available' WHERE id = ?").run(carId)
   }
 
   await db
@@ -665,10 +676,6 @@ router.patch("/bookings/:id/status", requireAdmin, async (req, res) => {
     UPDATE bookings SET
       status = ?,
       approved_by_admin = ?,
-      odometer_out = COALESCE(?, odometer_out),
-      odometer_in = COALESCE(?, odometer_in),
-      fuel_level_out = COALESCE(?, fuel_level_out),
-      fuel_level_in = COALESCE(?, fuel_level_in),
       notes = COALESCE(?, notes)
     WHERE id = ?
   `,
@@ -676,10 +683,6 @@ router.patch("/bookings/:id/status", requireAdmin, async (req, res) => {
     .run(
       newStatus,
       newApprovedByAdmin,
-      odometerOut ?? null,
-      odometerIn ?? null,
-      fuelLevelOut ?? null,
-      fuelLevelIn ?? null,
       notes ?? null,
       bookingId,
     )

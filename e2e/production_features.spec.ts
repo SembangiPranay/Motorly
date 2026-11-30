@@ -113,8 +113,9 @@ test.describe("Production readiness features: 5-view photos, dynamic settings, 2
         headers: { Authorization: `Bearer ${customerToken}` },
         data: {
           carId,
-          pickupDate: "2026-12-01",
-          returnDate: "2026-12-03",
+          clientSignature: "QA Customer",
+          pickupDate: new Date(Date.now() + 86400000).toISOString(),
+          returnDate: new Date(Date.now() + 3 * 86400000).toISOString(),
           customer: {
             firstName: "QA",
             lastName: "Customer",

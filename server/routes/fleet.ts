@@ -50,115 +50,95 @@ router.get("/cars", async (req, res) => {
   // Dynamically evaluate conflict/availability against requested dates with optimized single batch query
   if (pickupDate && returnDate) {
     const range = parseDateRangeStrict(String(pickupDate), String(returnDate))
-    if (!range.valid) {
-      // Do not falsely lock the fleet when dates cannot be strictly parsed or are malformed.
-      // Default to real physical vehicle availability so customers can still view and select cars.
-      for (const car of cars) {
-        car.isAvailableForDates = car.status !== "Maintenance"
-        car.conflict = null
-        car.statusForDates = car.status
+    if (!range.valid) return res.status(400).json({ error: range.error })
+
+    try {
+      // Optimized single batch query: fetch all active matched reservations in 1 fast query
+      const activeBookings = await db
+        .prepare(
+          `
+          SELECT id, customer_first_name, customer_last_name, pickup_date, return_date, status, matched_car_id
+          FROM bookings
+          WHERE matched_car_id IS NOT NULL
+            AND status NOT IN ('Completed', 'Cancelled', 'Declined')
+        `,
+        )
+        .all()
+
+      // Map active bookings by vehicle ID in memory (O(B))
+      const bookingsByCar = new Map<string, any[]>()
+      for (const b of activeBookings) {
+        if (!b.matched_car_id) continue
+        const list = bookingsByCar.get(b.matched_car_id) || []
+        list.push(b)
+        bookingsByCar.set(b.matched_car_id, list)
       }
-    } else {
-      try {
-        // Optimized single batch query: fetch all active matched reservations in 1 fast query
-        const activeBookings = await db
-          .prepare(
-            `
-            SELECT id, customer_first_name, customer_last_name, pickup_date, return_date, status, matched_car_id
-            FROM bookings
-            WHERE matched_car_id IS NOT NULL
-              AND status NOT IN ('Completed', 'Cancelled', 'Declined')
-          `,
-          )
-          .all()
 
-        // Map active bookings by vehicle ID in memory (O(B))
-        const bookingsByCar = new Map<string, any[]>()
-        for (const b of activeBookings) {
-          if (!b.matched_car_id) continue
-          const list = bookingsByCar.get(b.matched_car_id) || []
-          list.push(b)
-          bookingsByCar.set(b.matched_car_id, list)
-        }
-
-        // Evaluate in-memory in O(1) per vehicle
-        for (const car of cars) {
-          if (car.status === "Maintenance") {
-            car.isAvailableForDates = false
-            car.conflict = {
-              conflictingBookingId: "MAINTENANCE",
-              customerName: "Fleet Maintenance",
-              pickupDate: "Active",
-              returnDate: "Scheduled",
-              status: "Maintenance",
-            }
-            car.statusForDates = "Maintenance"
-            continue
-          }
-
-          const carBookings = bookingsByCar.get(car.id) || []
-          const activeCheckedOut =
-            car.status === "Rented"
-              ? carBookings.find((b) => b.status === "Checked Out")
-              : undefined
-
-          if (activeCheckedOut) {
-            car.isAvailableForDates = false
-            car.conflict = {
-              conflictingBookingId: "RENTED",
-              customerName: "Active rental in progress",
-              pickupDate: activeCheckedOut.pickup_date,
-              returnDate: activeCheckedOut.return_date,
-              status: "Checked Out",
-              reason: "Vehicle is currently out on an active rental until returned.",
-            }
-            car.statusForDates = "Rented"
-            continue
-          }
-
-          let conflict: any = null
-
-          for (const b of carBookings) {
-            const bRange = parseDateRangeStrict(b.pickup_date, b.return_date)
-            const bStart = bRange.valid ? bRange.start : Date.parse(b.pickup_date)
-            const bEnd = bRange.valid ? bRange.end : Date.parse(b.return_date)
-
-            if (
-              !isNaN(bStart) &&
-              !isNaN(bEnd) &&
-              datesOverlap(range.start, range.end, bStart, bEnd)
-            ) {
-              conflict = {
-                conflictingBookingId: "RESERVED",
-                customerName: "Existing reservation",
-                pickupDate: b.pickup_date,
-                returnDate: b.return_date,
-                status: b.status,
-              }
-              break
-            }
-          }
-
-          car.isAvailableForDates = !conflict
-          car.conflict = conflict || null
-          car.statusForDates = conflict ? "Reserved" : car.status
-        }
-      } catch (err: any) {
-        console.error("[Safe Availability Batch Error]", err?.message)
-        // Fail safely: if query fails, mark vehicles as unavailable to prevent overbooking
-        for (const car of cars) {
+      // Evaluate in-memory in O(1) per vehicle
+      for (const car of cars) {
+        if (car.status === "Maintenance") {
           car.isAvailableForDates = false
           car.conflict = {
-            conflictingBookingId: "DB_FAILSAFE",
-            customerName: "System Guard",
-            pickupDate: String(pickupDate),
-            returnDate: String(returnDate),
-            status: "Degraded Safe",
-            reason: "Availability check degraded safely to prevent overbooking.",
+            conflictingBookingId: "MAINTENANCE",
+            customerName: "Fleet Maintenance",
+            pickupDate: "Active",
+            returnDate: "Scheduled",
+            status: "Maintenance",
           }
-          car.statusForDates = "Unavailable"
+          car.statusForDates = "Maintenance"
+          continue
         }
+
+        const carBookings = bookingsByCar.get(car.id) || []
+        const activeCheckedOut =
+          car.status === "Rented"
+            ? carBookings.find((b) => b.status === "Checked Out")
+            : undefined
+
+        if (activeCheckedOut) {
+          car.isAvailableForDates = false
+          car.conflict = {
+            conflictingBookingId: "RENTED",
+            customerName: "Active rental in progress",
+            pickupDate: activeCheckedOut.pickup_date,
+            returnDate: activeCheckedOut.return_date,
+            status: "Checked Out",
+            reason: "Vehicle is currently out on an active rental until returned.",
+          }
+          car.statusForDates = "Rented"
+          continue
+        }
+
+        let conflict: any = null
+
+        for (const b of carBookings) {
+          const bRange = parseDateRangeStrict(b.pickup_date, b.return_date)
+          const bStart = bRange.valid ? bRange.start : Date.parse(b.pickup_date)
+          const bEnd = bRange.valid ? bRange.end : Date.parse(b.return_date)
+
+          if (
+            !isNaN(bStart) &&
+            !isNaN(bEnd) &&
+            datesOverlap(range.start, range.end, bStart, bEnd)
+          ) {
+            conflict = {
+              conflictingBookingId: "RESERVED",
+              customerName: "Existing reservation",
+              pickupDate: b.pickup_date,
+              returnDate: b.return_date,
+              status: b.status,
+            }
+            break
+          }
+        }
+
+        car.isAvailableForDates = !conflict
+        car.conflict = conflict || null
+        car.statusForDates = conflict ? "Reserved" : car.status
       }
+    } catch (err: any) {
+      console.error("[Safe Availability Batch Error]", err?.message)
+      return res.status(503).json({ error: "Live fleet availability could not be verified." })
     }
   }
 

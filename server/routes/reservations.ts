@@ -18,6 +18,7 @@ import {
   findVehicleBookingConflict,
 } from "../booking-rules.ts"
 import { notifyBookingCreated } from "../notifications.ts"
+import { isSameMaltaRentalDay } from "../../src/utils/rental-schedule.ts"
 
 const router = Router()
 
@@ -156,6 +157,7 @@ router.post(
     const id = b.id || `MTR-${Math.floor(100000 + Math.random() * 900000)}`
     const nowIso = new Date().toISOString()
     const { pickupDate, returnDate } = b
+    const clientSignature = typeof b.clientSignature === "string" ? b.clientSignature.trim() : ""
 
     // 1. Validate date range strictly (enforces future pickup, same-day min 3 hours, max 45 days)
     const range = parseDateRangeStrict(pickupDate, returnDate, {
@@ -166,6 +168,10 @@ router.post(
         success: false,
         error: range.error || "Invalid rental dates specified.",
       })
+    }
+
+    if (!clientSignature && req.user?.role !== "admin") {
+      return res.status(400).json({ success: false, error: "Please sign the rental agreement before submitting your reservation." })
     }
 
     // 2. Validate customer contact details
@@ -268,17 +274,14 @@ router.post(
           )
         }
 
-        const scheduled = parseDateRangeStrict(pickupDate, returnDate)
-        const start = new Date(scheduled.start)
-        const end = new Date(scheduled.end)
-        const days = Math.max(1, Math.round((scheduled.end - scheduled.start) / 86400000))
+        const days = Math.max(1, Math.round((range.end - range.start) / 86400000))
         const deliveryType = b.deliveryType === "custom" ? "custom" : "garage"
         const returnType = b.returnType === "custom" ? "custom" : "garage"
         const rentalPrice = vehicle
           ? calculateRentalPrice({
               car: vehicle,
-              isSameDay: start.toDateString() === end.toDateString(),
-              sameDayHours: scheduled.durationHours,
+              isSameDay: isSameMaltaRentalDay(range.start, range.end),
+              sameDayHours: range.durationHours,
               days,
             }).basePrice
           : 0
@@ -378,7 +381,7 @@ router.post(
             charges.optionalServicesCost,
             vehicle?.securityDeposit ?? 700,
             b.remarks || null,
-            b.clientSignature || null,
+            clientSignature || null,
             b.conditionPins && b.conditionPins.length > 0 ? JSON.stringify(b.conditionPins) : null,
             b.conditionPhotos && b.conditionPhotos.length > 0
               ? JSON.stringify(b.conditionPhotos)

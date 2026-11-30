@@ -62,6 +62,7 @@ test.describe("E2E: Vehicle Return Inspection, Damage Photo Audit & Ride History
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         id: testId,
+        clientSignature: "QA Damage Renter",
         customer: {
           firstName: "Audit",
           lastName: "Tester",
@@ -88,17 +89,18 @@ test.describe("E2E: Vehicle Return Inspection, Damage Photo Audit & Ride History
       headers: { Authorization: `Bearer ${adminToken}` },
     })
 
-    const checkoutRes = await fetch(`${API_BASE}/api/bookings/${testId}/status`, {
-      method: "PATCH",
+    const checkoutRes = await fetch(`${API_BASE}/api/bookings/${testId}/handover-keys`, {
+      method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${adminToken}`,
       },
       body: JSON.stringify({
-        status: "Checked Out",
         odometerOut: 14200,
-        fuelLevelOut: "Full (100%)",
-        keysHandedAt: "Nov 04, 2026 10:00 AM",
+        fuelOut: "100%",
+        licenseVerified: true,
+        depositSecured: true,
+        keysGiven: true,
       }),
     })
     expect(checkoutRes.status).toBe(200)
@@ -162,6 +164,7 @@ test.describe("E2E: Vehicle Return Inspection, Damage Photo Audit & Ride History
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         id: testId,
+        clientSignature: "QA Damage Renter",
         customer: {
           firstName: "Jean-Paul",
           lastName: "Sartre",
@@ -188,21 +191,6 @@ test.describe("E2E: Vehicle Return Inspection, Damage Photo Audit & Ride History
     })
     expect(acceptRes.status).toBe(200)
 
-    const statusRes = await fetch(`${API_BASE}/api/bookings/${testId}/status`, {
-      method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${adminToken}`,
-      },
-      body: JSON.stringify({
-        status: "Checked Out",
-        odometerOut: 15000,
-        fuelLevelOut: "Full (100%)",
-        keysHandedAt: "Nov 25, 2026 10:00 AM",
-      }),
-    })
-    expect(statusRes.status).toBe(200)
-
     // Setup browser session with admin token in localStorage
     await page.addInitScript(({ token }) => {
       localStorage.setItem("pitstop_admin_token", token)
@@ -212,11 +200,39 @@ test.describe("E2E: Vehicle Return Inspection, Damage Photo Audit & Ride History
     await page.goto("/?view=admin&tab=manifest")
     await page.getByRole("button", { name: /Orders & Dispatch/ }).click()
     const row = page.getByRole("row").filter({ hasText: testId })
+    await row.getByRole("button", { name: "Give Keys" }).click()
+    const handover = page.getByRole("dialog")
+    await expect(handover.getByRole("heading", { name: "Key Handover & Garage Bay Inspection" })).toBeVisible()
+    const departureReading = handover.getByLabel(/Departure Odometer/)
+    const departureFuel = handover.getByLabel(/Departure Fuel Level/)
+    const signatureChecks = [
+      handover.getByRole("checkbox", { name: /license presented/ }),
+      handover.getByRole("checkbox", { name: /security deposit/i }),
+      handover.getByRole("checkbox", { name: /key set and telemetry fob/ }),
+    ]
+    await expect(departureReading).toHaveValue("")
+    await expect(departureFuel).toHaveValue("")
+    await departureReading.fill("15000")
+    await departureFuel.selectOption("100% (Full)")
+    const confirmHandover = handover.getByRole("button", { name: /Confirm Handover/ })
+    await confirmHandover.click()
+    await expect(handover.getByText(/verify all departure checklist items/i)).toBeVisible()
+    for (const check of signatureChecks) {
+      await expect(check).not.toBeChecked()
+      await check.check()
+    }
+    await confirmHandover.click()
     await row.getByRole("button", { name: "Inspect Return" }).click()
 
     const dialog = page.getByRole("dialog")
     await expect(dialog.getByRole("heading", { name: "Vehicle Return & Check-In Audit" })).toBeVisible()
-    await dialog.getByRole("checkbox", { name: /New dents/ }).check()
+    const reading = dialog.getByLabel(/Final Return Odometer/)
+    await expect(reading).toHaveValue("")
+    await expect(dialog.getByLabel("Return Fuel Level")).toHaveValue("")
+    await reading.fill("15125")
+    await dialog.getByLabel("Return Fuel Level").selectOption("75% (3/4)")
+    await dialog.getByLabel("Cabin Cleanliness").selectOption("clean")
+    await dialog.getByLabel("New damage detected?").selectOption("yes")
     await dialog.getByLabel("Damage notes").fill("Scuff detected on rear bumper.")
     const png = await page.evaluate(() => document.createElement("canvas").toDataURL("image/png").split(",")[1])
     await dialog.getByLabel("Damage photos").setInputFiles({

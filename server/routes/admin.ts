@@ -5,6 +5,7 @@ import { requireAdmin } from "../auth.ts"
 import { isProduction } from "../config.ts"
 import { formatBookingRow } from "../serializers.ts"
 import { findVehicleBookingConflict } from "../booking-rules.ts"
+import { parseHandover } from "../../src/utils/inspection.ts"
 
 const router = Router()
 
@@ -52,6 +53,8 @@ router.post("/admin/counter-booking", requireAdmin, async (req, res) => {
   if (!carId) {
     return res.status(400).json({ error: "A vehicle must be selected for counter dispatch." })
   }
+  const departure = b.immediateCheckout ? parseHandover({ ...b, fuelOut: b.fuelOut ?? b.fuelLevelOut }) : null
+  if (departure?.error) return res.status(400).json({ error: departure.error })
 
   const outcome = await db.withVehicleBookingLock(carId, async (tx) => {
     const car = (await tx.prepare("SELECT * FROM vehicles WHERE id = ?").get(carId)) as any
@@ -113,14 +116,14 @@ router.post("/admin/counter-booking", requireAdmin, async (req, res) => {
         driver_dob, driver_license_num, driver_license_state, driver_license_expiry, driver_license_file, driver_license_back_file,
         pickup_location, return_location, pickup_date, return_date,
         requested_category, matched_car_id, status, total_amount, created_at,
-        odometer_out, fuel_level_out, notes, approved_by_admin, approved_at,
+        odometer_out, fuel_level_out, checklist_out, notes, approved_by_admin, approved_at,
         trip_reason, keys_handed_at
       ) VALUES (
         ?, ?, ?, ?, ?,
         ?, ?, ?, ?, ?, ?,
         ?, ?, ?, ?,
         ?, ?, ?, ?, ?,
-        ?, ?, ?, 1, ?,
+        ?, ?, ?, ?, 1, ?,
         ?, ?
       )
     `,
@@ -154,16 +157,21 @@ router.post("/admin/counter-booking", requireAdmin, async (req, res) => {
         initialStatus,
         Number(b.totalAmount) || car.price_per_day * 3,
         now.toISOString(),
-        b.odometerOut || 15400,
-        b.fuelLevelOut || "100%",
+        departure?.odometerOut ?? null,
+        departure?.fuelOut ?? null,
+        departure ? JSON.stringify({
+          ...departure,
+          odometerUnit: b.odometerUnit === "mi" ? "mi" : "km",
+          timestamp: now.toISOString(),
+        }) : null,
         b.notes || "Express counter walk-in reservation.",
         new Date().toISOString(),
         b.tripReason || "Walk-In Counter Dispatch",
         b.immediateCheckout ? now.toISOString() : null,
       )
 
-    if (b.immediateCheckout) {
-      await tx.run("UPDATE vehicles SET status = 'Rented' WHERE id = ?", carId)
+    if (departure) {
+      await tx.run("UPDATE vehicles SET status = 'Rented', current_odometer = ? WHERE id = ?", departure.odometerOut, carId)
     }
 
     const created = await tx.prepare("SELECT * FROM bookings WHERE id = ?").get(id)

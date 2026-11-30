@@ -13,6 +13,8 @@ import type {
 import { api } from "../services/api"
 import DateSchedulingModal from "../components/DateSchedulingModal"
 import { calculateRentalPrice, checkoutCharges } from "../utils/pricing"
+import { isSameMaltaRentalDay, maltaCalendarDate, parseMaltaRentalTime, PICKUP_GRACE_MS, rentalDateTime } from "../utils/rental-schedule"
+import useCarAvailability from "../utils/use-car-availability"
 import { ShieldIcon, CheckIcon } from "../components/Icons"
 import CheckoutCustomerForm from "./customer/CheckoutCustomerForm"
 import CheckoutDriverIdForm from "./customer/CheckoutDriverIdForm"
@@ -51,7 +53,7 @@ interface CheckoutViewProps {
     optionalServicesCost?: number
     securityDeposit?: number
     remarks?: string
-    clientSignature?: string
+    clientSignature: string
     conditionPins?: ConditionPin[]
     conditionPhotos?: string[]
     deliveryCoordinates?: DeliveryCoordinates
@@ -185,15 +187,11 @@ export default function CheckoutView({
   const [conditionPhotos, setConditionPhotos] = useState<string[]>([])
   const [conditionPins, setConditionPins] = useState<ConditionPin[]>([])
 
-  const [availabilityCheck, setAvailabilityCheck] = useState<{
-    isAvailable: boolean
-    conflict: any
-    loading: boolean
-  }>({
-    isAvailable: true,
-    conflict: null,
-    loading: false,
-  })
+  const pickup = rentalDateTime(bookingState.pickupDate, bookingState.pickupTime)
+  const dropoff = rentalDateTime(bookingState.returnDate, bookingState.returnTime)
+  const availabilityCheck = useCarAvailability(car?.id, pickup, dropoff)
+  const [signatureError, setSignatureError] = useState(false)
+  const signatureSection = useRef<HTMLDivElement>(null)
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   const fileBackInputRef = useRef<HTMLInputElement>(null)
@@ -228,41 +226,6 @@ export default function CheckoutView({
       }
     }
   }, [currentUser])
-
-  // Double Booking Prevention
-  useEffect(() => {
-    let isCancelled = false
-    async function verifyAvailability() {
-      if (!car?.id) return
-      setAvailabilityCheck((prev) => ({ ...prev, loading: true }))
-      try {
-        const res = await api.checkCarAvailability(
-          car.id,
-          [bookingState.pickupDate, bookingState.pickupTime].filter(Boolean).join(" "),
-          [bookingState.returnDate, bookingState.returnTime].filter(Boolean).join(" "),
-        )
-        if (!isCancelled) {
-          setAvailabilityCheck({
-            isAvailable: Boolean(res.isAvailable),
-            conflict: res.conflict,
-            loading: false,
-          })
-        }
-      } catch {
-        if (!isCancelled) {
-          setAvailabilityCheck({
-            isAvailable: false,
-            conflict: null,
-            loading: false,
-          })
-        }
-      }
-    }
-    verifyAvailability()
-    return () => {
-      isCancelled = true
-    }
-  }, [car?.id, bookingState.pickupDate, bookingState.pickupTime, bookingState.returnDate, bookingState.returnTime])
 
   const handleFileChange = async (
     e: React.ChangeEvent<HTMLInputElement>,
@@ -358,51 +321,14 @@ export default function CheckoutView({
     return new Date().toISOString().split("T")[0]
   }, [bookingState.returnDate])
 
-  const days = useMemo(() => {
-    try {
-      const start = Date.parse(bookingState.pickupDate)
-      const end = Date.parse(bookingState.returnDate)
-      if (!isNaN(start) && !isNaN(end) && end > start) {
-        return Math.max(1, Math.round((end - start) / (1000 * 60 * 60 * 24)))
-      }
-    } catch {}
-    return bookingState.rentalDurationDays || 3
-  }, [
-    bookingState.pickupDate,
-    bookingState.returnDate,
-    bookingState.rentalDurationDays,
-  ])
-
-  const isSameDayBooking = useMemo(() => {
-    if (!bookingState.pickupDate || !bookingState.returnDate) return false
-    const p = new Date(bookingState.pickupDate)
-    const r = new Date(bookingState.returnDate)
-    if (isNaN(p.getTime()) || isNaN(r.getTime())) {
-      return bookingState.pickupDate.trim() === bookingState.returnDate.trim()
-    }
-    return (
-      p.getFullYear() === r.getFullYear() &&
-      p.getMonth() === r.getMonth() &&
-      p.getDate() === r.getDate()
-    )
-  }, [bookingState.pickupDate, bookingState.returnDate])
-
-  const sameDayHours = useMemo(() => {
-    if (!isSameDayBooking) return 0
-    const parseHour = (t?: string): number => {
-      if (!t) return 10
-      const parts = t.split(" ")
-      const time = parts[0] || "10:00"
-      const modifier = parts[1] || "AM"
-      let [h] = time.split(":").map(Number)
-      if (modifier === "PM" && h < 12) h += 12
-      if (modifier === "AM" && h === 12) h = 0
-      return h
-    }
-    const pHour = parseHour(bookingState.pickupTime)
-    const rHour = parseHour(bookingState.returnTime)
-    return Math.max(0, rHour - pHour)
-  }, [isSameDayBooking, bookingState.pickupTime, bookingState.returnTime])
+  const pickupParsed = parseMaltaRentalTime(pickup)
+  const returnParsed = parseMaltaRentalTime(dropoff)
+  const validSchedule = Number.isFinite(pickupParsed) && Number.isFinite(returnParsed) && returnParsed > pickupParsed
+  const days = validSchedule
+    ? Math.max(1, Math.round((returnParsed - pickupParsed) / 86400000))
+    : bookingState.rentalDurationDays || 3
+  const isSameDayBooking = validSchedule && isSameMaltaRentalDay(pickupParsed, returnParsed)
+  const sameDayHours = isSameDayBooking ? (returnParsed - pickupParsed) / 3600000 : 0
 
   const pricingResult = useMemo(() => {
     if (!car) {
@@ -453,9 +379,8 @@ export default function CheckoutView({
       return
     }
 
-    const pickupParsed = Date.parse(bookingState.pickupDate)
-    if (!isNaN(pickupParsed) && pickupParsed < Date.now() - 15 * 60 * 1000) {
-      alert("Pickup date cannot be in the past. Please select a future date.")
+    if (!validSchedule || pickupParsed < Date.now() - PICKUP_GRACE_MS) {
+      alert("Please select a future pickup time and a later return time in Malta.")
       return
     }
 
@@ -465,11 +390,11 @@ export default function CheckoutView({
         alert("Please enter a valid date of birth.")
         return
       }
-      const refDate = !isNaN(pickupParsed) ? new Date(pickupParsed) : new Date()
+      const refDate = maltaCalendarDate(pickupParsed)
       const bDate = new Date(dobParsed)
-      let age = refDate.getFullYear() - bDate.getFullYear()
-      const m = refDate.getMonth() - bDate.getMonth()
-      if (m < 0 || (m === 0 && refDate.getDate() < bDate.getDate())) age--
+      let age = refDate.getFullYear() - bDate.getUTCFullYear()
+      const m = refDate.getMonth() - bDate.getUTCMonth()
+      if (m < 0 || (m === 0 && refDate.getDate() < bDate.getUTCDate())) age--
       if (age < 18) {
         alert(
           `Driver must be at least 18 years old to rent a vehicle. (Calculated age: ${age} years old)`,
@@ -479,7 +404,7 @@ export default function CheckoutView({
     }
 
     if (driver.licenseExpiry) {
-      const expiryParsed = Date.parse(driver.licenseExpiry)
+      const expiryParsed = parseMaltaRentalTime(`${driver.licenseExpiry} 23:59:59`)
       if (isNaN(expiryParsed)) {
         alert("Please enter a valid driver's license expiration date.")
         return
@@ -490,8 +415,7 @@ export default function CheckoutView({
         )
         return
       }
-      const returnParsed = Date.parse(bookingState.returnDate)
-      if (!isNaN(returnParsed) && expiryParsed < returnParsed) {
+      if (expiryParsed < returnParsed) {
         alert(
           "Driver's license expires before the rental return date. A license valid for the full trip duration is required.",
         )
@@ -513,6 +437,12 @@ export default function CheckoutView({
       return
     }
 
+    if (!clientSignature.trim()) {
+      setSignatureError(true)
+      signatureSection.current?.focus()
+      return
+    }
+
     setIsSubmitting(true)
     const randomId = "MTR-" + Math.floor(100000 + Math.random() * 900000)
     const cleanEmail = (currentUser?.email || customer.email || "")
@@ -531,9 +461,6 @@ export default function CheckoutView({
       phone: customer.phone || currentUser?.phone || "+356 99827192",
       idNumber: customer.idNumber || driver.licenseNumber || undefined,
     }
-
-    const effectiveSignature =
-      clientSignature || `${finalCustomer.firstName} ${finalCustomer.lastName}`
 
     const combinedNotes = [
       tripDestination ? `${tripReason}: ${tripDestination}` : tripReason,
@@ -578,12 +505,13 @@ export default function CheckoutView({
         optionalServicesCost,
         securityDeposit,
         remarks,
-        clientSignature: effectiveSignature,
+        clientSignature: clientSignature.trim(),
         conditionPins,
         conditionPhotos,
         deliveryCoordinates: deliveryType === "custom" ? deliveryCoordinates : undefined,
         returnCoordinates: returnType === "custom" ? returnCoordinates : undefined,
       })
+      availabilityCheck.retry()
     } finally {
       setIsSubmitting(false)
     }
@@ -726,20 +654,30 @@ export default function CheckoutView({
             setRemarks={setRemarks}
           />
 
-          <CheckoutConditionAndSignature
-            clientSignature={clientSignature}
-            setClientSignature={setClientSignature}
-            conditionNotes={conditionNotes}
-            setConditionNotes={setConditionNotes}
-            conditionPhotos={conditionPhotos}
-            setConditionPhotos={setConditionPhotos}
-            conditionPins={conditionPins}
-            setConditionPins={setConditionPins}
-            onOpenLegalModal={(tab) => {
-              setLegalModalTab(tab)
-              setIsLegalModalOpen(true)
-            }}
-          />
+          <div ref={signatureSection} tabIndex={-1} className="scroll-mt-28 space-y-2">
+            {signatureError && (
+              <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm font-medium text-rose-800">
+                Sign the rental agreement before submitting your reservation.
+              </p>
+            )}
+            <CheckoutConditionAndSignature
+              clientSignature={clientSignature}
+              setClientSignature={(value) => {
+                setClientSignature(value)
+                if (value.trim()) setSignatureError(false)
+              }}
+              conditionNotes={conditionNotes}
+              setConditionNotes={setConditionNotes}
+              conditionPhotos={conditionPhotos}
+              setConditionPhotos={setConditionPhotos}
+              conditionPins={conditionPins}
+              setConditionPins={setConditionPins}
+              onOpenLegalModal={(tab) => {
+                setLegalModalTab(tab)
+                setIsLegalModalOpen(true)
+              }}
+            />
+          </div>
 
           <CheckoutTripPurpose
             tripReason={tripReason}
@@ -811,6 +749,9 @@ export default function CheckoutView({
           isQuoteSuccess={isPromoSuccess}
           isValidatingPromo={isValidatingPromo}
           conflict={availabilityCheck.conflict}
+          bookingAvailable={availabilityCheck.isAvailable}
+          availabilityMessage={availabilityCheck.loading ? "Checking live availability…" : availabilityCheck.error}
+          onRetryAvailability={availabilityCheck.error ? availabilityCheck.retry : undefined}
           submitting={isSubmitting}
           deliveryFee={deliveryFee}
           returnFee={returnFee}

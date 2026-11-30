@@ -3,6 +3,8 @@ import type { Car, BookingState } from "../types"
 import { api } from "../services/api"
 import DateSchedulingModal from "../components/DateSchedulingModal"
 import { calculateRentalPrice } from "../utils/pricing"
+import { rentalDateTime } from "../utils/rental-schedule"
+import useCarAvailability from "../utils/use-car-availability"
 import CarDetailGallery from "./customer/CarDetailGallery"
 import CarDetailSpecs from "./customer/CarDetailSpecs"
 import CarDetailBookingCard from "./customer/CarDetailBookingCard"
@@ -64,56 +66,11 @@ export default function CarDetailView({
     }
   }, [propCar, activeCarId, allCars])
 
-  const [availabilityCheck, setAvailabilityCheck] = useState<{
-    isAvailable: boolean
-    conflict?: {
-      pickupDate: string
-      returnDate: string
-      reason?: string
-    }
-    loading: boolean
-  }>({
-    isAvailable: true,
-    loading: false,
-  })
-
-  useEffect(() => {
-    let isCancelled = false
-    async function verifyAvailability() {
-      if (!car?.id) return
-      setAvailabilityCheck((prev) => ({ ...prev, loading: true }))
-      try {
-        const res = await api.checkCarAvailability(
-          car.id,
-          [bookingState.pickupDate, bookingState.pickupTime].filter(Boolean).join(" "),
-          [bookingState.returnDate, bookingState.returnTime].filter(Boolean).join(" "),
-        )
-        if (!isCancelled) {
-          setAvailabilityCheck({
-            isAvailable: res.isAvailable,
-            conflict: res.conflict || undefined,
-            loading: false,
-          })
-        }
-      } catch {
-        if (!isCancelled) {
-          const isConflicted =
-            car.status === "Maintenance" ||
-            car.status === "Rented" ||
-            car.statusForDates === "Reserved" ||
-            car.isAvailableForDates === false
-          setAvailabilityCheck({
-            isAvailable: !isConflicted,
-            loading: false,
-          })
-        }
-      }
-    }
-    verifyAvailability()
-    return () => {
-      isCancelled = true
-    }
-  }, [car?.id, bookingState.pickupDate, bookingState.pickupTime, bookingState.returnDate, bookingState.returnTime])
+  const availabilityCheck = useCarAvailability(
+    car?.id,
+    rentalDateTime(bookingState.pickupDate, bookingState.pickupTime),
+    rentalDateTime(bookingState.returnDate, bookingState.returnTime),
+  )
 
   const galleryImages =
     car?.gallery && car.gallery.length > 0

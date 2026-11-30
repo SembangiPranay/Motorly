@@ -159,7 +159,7 @@ export function formatBookingRow(row: any) {
       const parsed = JSON.parse(row.checklist_out)
       checklistOut = {
         ...parsed,
-        fuelLevelOut: parsed.fuelLevelOut || parsed.fuelOut || "100%",
+        fuelLevelOut: parsed.fuelLevelOut || parsed.fuelOut || undefined,
       }
     }
   } catch {}
@@ -168,7 +168,7 @@ export function formatBookingRow(row: any) {
       const parsed = JSON.parse(row.checklist_in)
       checklistIn = {
         ...parsed,
-        fuelLevelIn: parsed.fuelLevelIn || parsed.fuelIn || "100%",
+        fuelLevelIn: parsed.fuelLevelIn || parsed.fuelIn || undefined,
         damagePhotos: Array.isArray(parsed.damagePhotos) ? parsed.damagePhotos : [],
         damageNotes: parsed.damageNotes || parsed.inspectionNotes || "",
         damageSeverity: parsed.damageSeverity || "",
@@ -249,8 +249,8 @@ export function formatBookingRow(row: any) {
     totalAmount: row.total_amount,
     createdAt: row.created_at,
     userId: row.user_id || undefined,
-    odometerOut: row.odometer_out || undefined,
-    odometerIn: row.odometer_in || undefined,
+    odometerOut: row.odometer_out ?? undefined,
+    odometerIn: row.odometer_in ?? undefined,
     fuelLevelOut: row.fuel_level_out || undefined,
     fuelLevelIn: row.fuel_level_in || undefined,
     notes: row.notes || undefined,

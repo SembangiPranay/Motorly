@@ -13,6 +13,8 @@ let customer
 let otherCustomer
 const carId = "qa-integration-sedan"
 const customerEmail = "customer@example.org"
+const handoverChecks = { licenseVerified: true, depositSecured: true, keysGiven: true }
+const cleanReturn = { cleanlinessPass: true, damageFound: false }
 
 before(async () => {
   // The production database and mail credentials must never be loaded by this suite.
@@ -198,6 +200,7 @@ test("checkout price, ownership, concurrency, extensions, return and reviews", a
     pickupDate,
     returnDate,
     promoCode: "QA10",
+    clientSignature: "QA Customer",
     totalAmount: 1,
     securityDeposit: 1,
     deliveryType: "custom",
@@ -217,6 +220,15 @@ test("checkout price, ownership, concurrency, extensions, return and reviews", a
       licenseExpiry: "2039-12-31",
     },
   }
+  for (const signature of [undefined, "   "]) {
+    const unsigned = await post("/bookings", { ...payload, clientSignature: signature }, customer, 400)
+    assert.match(unsigned.error, /sign the rental agreement/i)
+  }
+  const pastPickup = await post("/bookings", {
+    ...payload,
+    pickupDate: new Date(Date.now() - 3600000).toISOString(),
+  }, customer, 400)
+  assert.match(pastPickup.error, /pickup date and time cannot be in the past/i)
   const underage = new Date(start)
   underage.setUTCFullYear(underage.getUTCFullYear() - 17)
   await post(
@@ -242,6 +254,7 @@ test("checkout price, ownership, concurrency, extensions, return and reviews", a
   const path = "/bookings/" + booking.id
   assert.ok(Math.abs(booking.totalAmount - 247.8) < 0.001)
   assert.equal(booking.securityDeposit, 400)
+  assert.equal(booking.clientSignature, "QA Customer")
   assert.equal(booking.deliveryFee, 20)
   assert.equal(booking.optionalServicesCost, 10)
   assert.equal((await call(`/cars/${carId}/availability?${criteria}`)).isAvailable, false)
@@ -268,11 +281,17 @@ test("checkout price, ownership, concurrency, extensions, return and reviews", a
     "image/png",
   )
   assert.equal((await post(path + "/approve", {}, admin)).booking.approvedByAdmin, true)
-  assert.equal(
-    (await post(path + "/handover-keys", { odometerOut: 17500, fuelOut: "100%" }, admin)).booking
-      .status,
-    "Checked Out",
+  await call(path + "/status", {
+    method: "PATCH", token: admin, body: { status: "Checked Out" }, expect: 400,
+  })
+  await post(path + "/handover-keys", { ...handoverChecks, fuelOut: "100%" }, admin, 400)
+  await post(path + "/handover-keys", { odometerOut: 17500, fuelOut: "100%" }, admin, 400)
+  const handoff = await post(
+    path + "/handover-keys", { ...handoverChecks, odometerOut: 17500, fuelOut: "75%" }, admin,
   )
+  assert.equal(handoff.booking.status, "Checked Out")
+  assert.equal(handoff.booking.checklistOut.licenseVerified, true)
+  assert.equal(handoff.booking.fuelLevelOut, "75%")
   await post(path + "/request-extension", { extraDuration: 1, unit: "days" }, customer)
   await post(
     path + "/quote-extension",
@@ -284,16 +303,21 @@ test("checkout price, ownership, concurrency, extensions, return and reviews", a
   const extension = await post(path + "/approve-extension", {}, customer)
   assert.ok(Math.abs(extension.booking.totalAmount - 277.8) < 0.001)
   await post(path + "/approve-extension", {}, customer, 409)
+  await post(path + "/return-inspection", { ...cleanReturn, fuelIn: "50%" }, admin, 400)
+  await post(path + "/return-inspection", { ...cleanReturn, odometerIn: 17499, fuelIn: "50%" }, admin, 400)
+  await post(path + "/return-inspection", { odometerIn: 17600, fuelIn: "50%" }, admin, 400)
   const completed = await post(
     path + "/return-inspection",
     {
+      ...cleanReturn,
       odometerIn: 17600,
-      fuelIn: "100%",
+      fuelIn: "50%",
       inspectionPassed: true,
     },
     admin,
   )
   assert.equal(completed.booking.status, "Completed")
+  assert.equal(completed.booking.fuelLevelIn, "50%")
   assert.equal((await call(`/cars/${carId}`)).status, "Available")
   const review = await post(
     "/reviews",
@@ -312,6 +336,8 @@ test("checkout price, ownership, concurrency, extensions, return and reviews", a
 })
 
 test("counter dispatch, vehicle release and deletion use the same fleet state", async () => {
+  await post("/admin/counter-booking", { carId, immediateCheckout: true }, admin, 400)
+  const departure = { ...handoverChecks, odometerOut: 17600, fuelLevelOut: "75%" }
   const walkIn = await post(
     "/admin/counter-booking",
     {
@@ -321,20 +347,23 @@ test("counter dispatch, vehicle release and deletion use the same fleet state", 
       phone: "+356 99827192",
       carId,
       immediateCheckout: true,
+      ...departure,
     },
     admin,
     201,
   )
   assert.equal(walkIn.booking.status, "Checked Out")
   assert.ok(walkIn.booking.keysHandedAt)
+  assert.equal(walkIn.booking.checklistOut.depositSecured, true)
   assert.equal((await call(`/cars/${carId}`)).status, "Rented")
-  await post("/admin/counter-booking", { carId, immediateCheckout: true }, admin, 409)
+  await post("/admin/counter-booking", { carId, immediateCheckout: true, ...departure }, admin, 409)
   await post(
     `/bookings/${walkIn.booking.id}/return-inspection`,
     {
       odometerIn: 18000,
       fuelIn: "75%",
       cleanlinessPass: false,
+      damageFound: false,
     },
     admin,
   )
@@ -350,6 +379,7 @@ test("guest booking lookup, handover conflict guards, and orphan Rented self-hea
   const returnDate = new Date(start + 2 * 86400000).toISOString()
   const guestPayload = {
     carId,
+    clientSignature: "QA Guest",
     pickupDate,
     returnDate,
     deliveryType: "garage",
@@ -372,6 +402,7 @@ test("guest booking lookup, handover conflict guards, and orphan Rented self-hea
   await call(`/cars/${carId}/status`, { method: "PATCH", token: admin, body: { status: "Available" } })
 
   // 1. Unsigned (guest) creates a booking without auth token
+  await post("/bookings", { ...guestPayload, clientSignature: "" }, undefined, 400)
   const guestBooking = await post("/bookings", guestPayload, undefined, 201)
   assert.equal(guestBooking.userId, undefined)
 
@@ -402,7 +433,7 @@ test("guest booking lookup, handover conflict guards, and orphan Rented self-hea
   await post(`/bookings/${guestBooking.id}/approve`, {}, admin)
   const handedOver = await post(
     `/bookings/${guestBooking.id}/handover-keys`,
-    { odometerOut: 19000, fuelOut: "100%" },
+    { ...handoverChecks, odometerOut: 19000, fuelOut: "100%" },
     admin,
   )
   assert.equal(handedOver.booking.status, "Checked Out")
@@ -426,7 +457,7 @@ test("guest booking lookup, handover conflict guards, and orphan Rented self-hea
   )
   const blockedHandover = await post(
     `/bookings/${secondGuest.id}/handover-keys`,
-    { odometerOut: 19100, fuelOut: "100%" },
+    { ...handoverChecks, odometerOut: 19100, fuelOut: "100%" },
     admin,
     409,
   )
@@ -436,7 +467,7 @@ test("guest booking lookup, handover conflict guards, and orphan Rented self-hea
   await call(`/cars/${carId}/status`, { method: "PATCH", token: admin, body: { status: "Available" } })
   const blockedWithStaleStatus = await post(
     `/bookings/${secondGuest.id}/handover-keys`,
-    { odometerOut: 19100, fuelOut: "100%" },
+    { ...handoverChecks, odometerOut: 19100, fuelOut: "100%" },
     admin,
     409,
   )
@@ -445,7 +476,7 @@ test("guest booking lookup, handover conflict guards, and orphan Rented self-hea
   // 5. Return the active booking, then verify a stale orphan 'Rented' flag self-heals on handover
   await post(
     `/bookings/${guestBooking.id}/return-inspection`,
-    { odometerIn: 19150, fuelIn: "100%", inspectionPassed: true },
+    { ...cleanReturn, odometerIn: 19150, fuelIn: "100%", inspectionPassed: true },
     admin,
   )
   assert.equal((await call(`/cars/${carId}`)).status, "Available")
@@ -454,7 +485,7 @@ test("guest booking lookup, handover conflict guards, and orphan Rented self-hea
   await call(`/cars/${carId}/status`, { method: "PATCH", token: admin, body: { status: "Rented" } })
   const healedHandover = await post(
     `/bookings/${secondGuest.id}/handover-keys`,
-    { odometerOut: 19200, fuelOut: "100%" },
+    { ...handoverChecks, odometerOut: 19200, fuelOut: "100%" },
     admin,
   )
   assert.equal(healedHandover.booking.status, "Checked Out")
@@ -462,7 +493,7 @@ test("guest booking lookup, handover conflict guards, and orphan Rented self-hea
   // Clean up test bookings & restore car status
   await post(
     `/bookings/${secondGuest.id}/return-inspection`,
-    { odometerIn: 19250, fuelIn: "100%", inspectionPassed: true },
+    { ...cleanReturn, odometerIn: 19250, fuelIn: "100%", inspectionPassed: true },
     admin,
   )
   await call(`/bookings/${guestBooking.id}`, { method: "DELETE", token: admin })
@@ -526,6 +557,7 @@ test("5-view condition endorsement, dynamic support/map settings, WhatsApp multi
     "/bookings",
     {
       carId: targetCar.id,
+      clientSignature: "Condition Tester",
       pickupDate: new Date(start).toISOString(),
       returnDate: new Date(start + 2 * 86400000).toISOString(),
       deliveryType: "garage",

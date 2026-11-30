@@ -38,6 +38,8 @@ for (const mode of ["guest", "signed-in"] as const) {
       carIds.push(await createCar(request, adminToken, "QA Maintenance Sedan", "Maintenance"))
       carIds.push(await createCar(request, adminToken, "QA Checkout Sedan", "Available"))
       await page.addInitScript(() => sessionStorage.setItem("pitstop_intro_completed", "true"))
+      const guestClock = new Date(Date.now() + 2 * 86400000)
+      guestClock.setUTCHours(10, 0, 0, 0)
       if (mode === "signed-in") {
         const registration = await request.post("/api/auth/register", {
           data: {
@@ -57,6 +59,8 @@ for (const mode of ["guest", "signed-in"] as const) {
           },
           { token, user },
         )
+      } else {
+        await page.clock.setFixedTime(guestClock)
       }
 
       await page.goto("/?view=listing", { waitUntil: "domcontentloaded" })
@@ -75,6 +79,19 @@ for (const mode of ["guest", "signed-in"] as const) {
       ).toBeVisible()
       if (mode === "guest") {
         await expect(page.getByRole("heading", { name: "Book as a guest" })).toBeVisible()
+        await page.getByText(/Rental Period/).first().click()
+        await page.getByRole("button", { name: /Same-Day Rental \(Hourly\)/ }).click()
+        const calendarMonth = new Intl.DateTimeFormat("en-US", {
+          timeZone: "Europe/Malta", month: "long", year: "numeric",
+        }).format(guestClock)
+        if (!(await page.getByRole("heading", { name: calendarMonth, exact: true }).isVisible())) {
+          await page.getByRole("button", { name: /Prev/ }).click()
+        }
+        const calendarDay = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Malta", day: "numeric" }).format(guestClock)
+        await page.getByRole("button", { name: calendarDay, exact: true }).click()
+        await page.locator('label:has-text("Pickup Time") + select').selectOption("03:00 PM")
+        await page.locator('label:has-text("Return Time") + select').selectOption("07:00 PM")
+        await page.getByRole("button", { name: /Apply Dates & Order/ }).click()
         await page.getByPlaceholder("e.g. John").fill("QA")
         await page.getByPlaceholder("e.g. Borg").fill("Guest")
         await page.getByPlaceholder("+356 9982 7192").fill("+356 99827192")
@@ -111,19 +128,27 @@ for (const mode of ["guest", "signed-in"] as const) {
       await legalDialog.getByRole("button", { name: "Close modal" }).click()
       await expect(page.getByRole("dialog")).toHaveCount(0)
 
+      const confirm = page.getByRole("button", { name: /Confirm Reservation Request/ })
+      await confirm.click()
+      await expect(page.getByRole("alert")).toContainText("Sign the rental agreement")
+      await page.getByRole("button", { name: "Type Name", exact: true }).click()
+      await page.getByPlaceholder("Type your full legal name to sign digitally").fill("QA Renter")
+      await expect(page.getByText("Signature attached to the rental agreement")).toBeVisible()
+
       const saved = page.waitForResponse(
         (response) =>
           response.url().endsWith("/api/bookings") && response.request().method() === "POST",
       )
-      await page.getByRole("button", { name: /Confirm Reservation Request/ }).click()
+      await confirm.click()
       const bookingResponse = await saved
       expect(bookingResponse.status()).toBe(201)
       const booking = await bookingResponse.json()
       bookingId = booking.id
       expect(booking.userId).toBe(customerId)
       expect(booking.customer.email).toBe(email)
-      expect(booking.totalAmount).toBeCloseTo(354)
+      expect(booking.totalAmount).toBeCloseTo(mode === "guest" ? 94.4 : 354)
       expect(booking.securityDeposit).toBe(475)
+      expect(booking.clientSignature).toMatch(/^data:image\/png;base64,/)
       await expect(
         page.getByRole("heading", { name: "Reservation Request Received", exact: true }),
       ).toBeVisible()
@@ -161,7 +186,7 @@ for (const mode of ["guest", "signed-in"] as const) {
         await expect(result).toBeVisible()
         await expect(result.getByText("Ready for pickup")).toBeVisible()
         await expect(result.getByText("QA Checkout Sedan")).toBeVisible()
-        await expect(result.getByText("€354.00")).toBeVisible()
+        await expect(result.getByText("€94.40")).toBeVisible()
         await expect(result.getByText("Return", { exact: true })).toBeVisible()
         const publicData = await publicBooking.json()
         expect(publicData.customer.email).toBe("")
@@ -169,7 +194,7 @@ for (const mode of ["guest", "signed-in"] as const) {
 
         const handover = await request.post(`/api/bookings/${bookingId}/handover-keys`, {
           headers: adminHeaders,
-          data: { odometerOut: 14500, fuelOut: "100%" },
+          data: { odometerOut: 14500, fuelOut: "100%", licenseVerified: true, depositSecured: true, keysGiven: true },
         })
         expect(handover.ok()).toBeTruthy()
         expect((await handover.json()).booking.status).toBe("Checked Out")
@@ -195,3 +220,22 @@ for (const mode of ["guest", "signed-in"] as const) {
     }
   })
 }
+
+test("booking controls require verified fleet and vehicle availability", async ({ page, request }) => {
+  const fleet = await (await request.get("/api/cars")).json()
+  const car = fleet.find((vehicle: { status: string }) => vehicle.status === "Available")
+
+  await page.route("**/api/cars?*", (route) => route.fulfill({ status: 503 }), { times: 1 })
+  await page.goto("/?intro=0&view=listing")
+  await expect(page.getByRole("status")).toContainText("Live fleet availability could not be verified.")
+  await expect(page.getByRole("button", { name: "Instant Book", exact: true })).toHaveCount(0)
+  await page.getByRole("button", { name: "Try again", exact: true }).click()
+  await expect(page.getByRole("button", { name: "Instant Book", exact: true }).first()).toBeEnabled()
+
+  await page.route(`**/api/cars/${car.id}/availability?*`, (route) => route.fulfill({ status: 503 }))
+  await page.goto(`/?intro=0&view=detail&car=${car.id}`)
+  await expect(page.getByText("Live availability could not be verified. Please try again.")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Booking unavailable" }).first()).toBeDisabled()
+  await page.goto(`/?intro=0&view=checkout&car=${car.id}`)
+  await expect(page.getByRole("button", { name: /Confirm Reservation Request/ })).toBeDisabled()
+})

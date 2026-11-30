@@ -155,6 +155,8 @@ export interface InspectionChecklistOut {
   cleanlinessVerified?: boolean
   tiresInspected?: boolean
   tiresExteriorVerified?: boolean
+  licenseVerified?: boolean
+  depositSecured?: boolean
   keysGiven?: boolean
   staffSign?: string
   inspectorStaff?: string

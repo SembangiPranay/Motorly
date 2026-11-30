@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react"
+import React, { useState, useEffect } from "react"
 
 import type {
   Car,
@@ -16,7 +16,7 @@ import type {
 } from "./types"
 
 import { api } from "./services/api"
-import { CARS } from "./data/cars"
+import { maltaCalendarDate, rentalDateTime } from "./utils/rental-schedule"
 
 import Header from "./components/Header"
 
@@ -52,7 +52,7 @@ import WhatsAppSupportFAB from "./components/WhatsAppSupportFAB"
 import CarEntranceAnimation from "./components/CarEntranceAnimation"
 
 function getUpcomingFormattedDate(daysAhead: number): string {
-  const d = new Date()
+  const d = maltaCalendarDate()
 
   d.setDate(d.getDate() + daysAhead)
 
@@ -329,7 +329,7 @@ export default function App() {
 
   // Dynamic Fleet State (strictly synced with database)
 
-  const [cars, setCars] = useState<Car[]>(CARS)
+  const [cars, setCars] = useState<Car[]>([])
 
   // Dynamic Bookings State (strictly synced with database)
 
@@ -349,7 +349,8 @@ export default function App() {
 
   const [isAdminModalOpen, setIsAdminModalOpen] = useState(false)
 
-  const [isBackendConnected, setIsBackendConnected] = useState(false)
+  const [fleetRefresh, setFleetRefresh] = useState(0)
+  const [fleetResponse, setFleetResponse] = useState<{ key: string; error?: string }>()
 
   // Booking parameters matching reference design with dynamic upcoming dates
 
@@ -441,47 +442,7 @@ export default function App() {
           setCurrentUser(customerProfile)
         }
 
-        const hasAdmin = api.hasAdminToken()
-
-        const [remoteCars, remoteBookings] = await Promise.all([
-          api
-            .getCars({
-              pickupDate: bookingState.pickupDate,
-              returnDate: bookingState.returnDate,
-            })
-            .catch(() => null),
-
-          hasAdmin
-            ? api.getBookings().catch(() => null)
-            : Promise.resolve(null),
-        ])
-
-        if (Array.isArray(remoteCars) && remoteCars.length > 0) {
-          setCars(remoteCars)
-          setIsBackendConnected(true)
-
-          setSelectedCarId((prevSelected) => {
-            try {
-              if (typeof window !== "undefined") {
-                const p = new URLSearchParams(window.location.search)
-                const cParam = p.get("car") || p.get("carId")
-                if (cParam && remoteCars.some((c) => c.id === cParam)) {
-                  setBookingState((prev) => ({ ...prev, carId: cParam }))
-                  return cParam
-                }
-              }
-            } catch {}
-
-            if (prevSelected && remoteCars.some((c) => c.id === prevSelected)) {
-              setBookingState((prev) => ({ ...prev, carId: prevSelected }))
-              return prevSelected
-            }
-
-            const firstId = remoteCars[0].id
-            setBookingState((prev) => ({ ...prev, carId: firstId }))
-            return firstId
-          })
-        }
+        const remoteBookings = api.hasAdminToken() ? await api.getBookings().catch(() => null) : null
 
         if (Array.isArray(remoteBookings)) {
           setBookings(remoteBookings)
@@ -494,27 +455,31 @@ export default function App() {
     initData()
   }, [])
 
-  // Live Double-Booking Guard: Re-evaluate fleet availability whenever selected dates change
+  const fleetPickup = rentalDateTime(bookingState.pickupDate, bookingState.pickupTime)
+  const fleetReturn = rentalDateTime(bookingState.returnDate, bookingState.returnTime)
+  const inAdmin = currentView === "admin"
+  const fleetKey = JSON.stringify([fleetPickup, fleetReturn, fleetRefresh, inAdmin])
+  const fleetLoading = fleetResponse?.key !== fleetKey
+  const fleetError = fleetLoading ? undefined : fleetResponse?.error
+  const customerFleet = !fleetLoading && !fleetError ? cars : []
+
   useEffect(() => {
-    if (!bookingState.pickupDate || !bookingState.returnDate) return
-    let isCancelled = false
+    let active = true
+    api.getCars(inAdmin ? undefined : { pickupDate: fleetPickup, returnDate: fleetReturn }).then(
+      (freshCars) => {
+        if (!active) return
+        setCars(freshCars)
+        setFleetResponse({ key: fleetKey })
+      },
+      (error) => {
+        if (!active) return
+        setFleetResponse({ key: fleetKey, error: error.message || "Live fleet availability could not be verified." })
+      },
+    )
+    return () => { active = false }
+  }, [fleetKey, fleetPickup, fleetReturn, inAdmin])
 
-    api
-      .getCars({
-        pickupDate: bookingState.pickupDate,
-        returnDate: bookingState.returnDate,
-      })
-      .then((freshCars) => {
-        if (!isCancelled && Array.isArray(freshCars) && freshCars.length > 0) {
-          setCars(freshCars)
-        }
-      })
-      .catch(() => {})
-
-    return () => {
-      isCancelled = true
-    }
-  }, [bookingState.pickupDate, bookingState.returnDate])
+  const refreshFleet = () => setFleetRefresh((previous) => previous + 1)
 
   // Handle 401 Unauthorized globally for admin and customer sessions
 
@@ -568,11 +533,7 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: "smooth" })
   }, [currentView, selectedCarId])
 
-  const activeCar = useMemo(() => {
-    if (!cars || cars.length === 0) return CARS[0]
-    const matched = cars.find((c) => c.id === selectedCarId)
-    return matched || cars[0] || CARS[0]
-  }, [cars, selectedCarId])
+  const activeCar = selectedCarId ? cars.find((car) => car.id === selectedCarId) : cars[0]
 
   const handleToggleFavorite = (id: string) => {
     setFavorites((prev) =>
@@ -674,20 +635,18 @@ export default function App() {
   const handleProceedToCheckout = (carId?: string) => {
     const targetId = carId || selectedCarId || activeCar?.id
 
-    if (targetId) {
-      try {
-        localStorage.setItem("pitstop_selected_car_id", targetId)
-      } catch {}
-      setSelectedCarId(targetId)
-      setBookingState((prev) => ({ ...prev, carId: targetId }))
+    if (!targetId || (
+      currentView !== "detail" && !customerFleet.some((car) => car.id === targetId && car.isAvailableForDates === true)
+    )) return
 
-      if (typeof window !== "undefined") {
-        window.history.pushState(
-          null,
-          "",
-          `/?view=checkout&car=${encodeURIComponent(targetId)}`,
-        )
-      }
+    try {
+      localStorage.setItem("pitstop_selected_car_id", targetId)
+    } catch {}
+    setSelectedCarId(targetId)
+    setBookingState((prev) => ({ ...prev, carId: targetId }))
+
+    if (typeof window !== "undefined") {
+      window.history.pushState(null, "", `/?view=checkout&car=${encodeURIComponent(targetId)}`)
     }
 
     setCurrentView("checkout")
@@ -756,7 +715,7 @@ export default function App() {
     optionalServicesCost?: number
     securityDeposit?: number
     remarks?: string
-    clientSignature?: string
+    clientSignature: string
     conditionPins?: ConditionPin[]
     conditionPhotos?: string[]
     deliveryCoordinates?: DeliveryCoordinates
@@ -795,12 +754,8 @@ export default function App() {
       driver: details.driver,
       pickupLocation,
       returnLocation,
-      pickupDate: bookingState.pickupTime
-        ? `${bookingState.pickupDate} ${bookingState.pickupTime}`
-        : bookingState.pickupDate,
-      returnDate: bookingState.returnTime
-        ? `${bookingState.returnDate} ${bookingState.returnTime}`
-        : bookingState.returnDate,
+      pickupDate: fleetPickup,
+      returnDate: fleetReturn,
       requestedCategory: activeCar.type,
       matchedCarId: activeCar.id,
       status: "Pending Assignment" as const,
@@ -820,7 +775,7 @@ export default function App() {
       optionalServicesCost: details.optionalServicesCost || 0,
       securityDeposit: details.securityDeposit || 700,
       remarks: details.remarks || "",
-      clientSignature: details.clientSignature || "",
+      clientSignature: details.clientSignature,
       conditionPins: details.conditionPins || [],
       conditionPhotos: details.conditionPhotos || [],
       deliveryCoordinates: details.deliveryCoordinates,
@@ -840,14 +795,7 @@ export default function App() {
         ...prev.filter((b) => b.id !== created.id),
       ])
 
-      const freshCars = await api
-        .getCars({
-          pickupDate: bookingState.pickupDate,
-          returnDate: bookingState.returnDate,
-        })
-        .catch(() => null)
-
-      if (freshCars) setCars(freshCars)
+      refreshFleet()
 
       // Show confirmation modal to customer only after verified persistence
 
@@ -913,7 +861,7 @@ export default function App() {
       <main className="flex-1">
         {currentView === "home" && (
           <HomeView
-            cars={cars}
+            cars={customerFleet}
             bookingState={bookingState}
             setBookingState={setBookingState}
             onSearch={() => setCurrentView("listing")}
@@ -926,7 +874,10 @@ export default function App() {
 
         {currentView === "listing" && (
           <ListingView
-            cars={cars}
+            cars={customerFleet}
+            fleetLoading={fleetLoading}
+            fleetError={fleetError}
+            refreshFleet={refreshFleet}
             bookingState={bookingState}
             setBookingState={setBookingState}
             filterState={filterState}
@@ -943,7 +894,7 @@ export default function App() {
 
         {currentView === "compare" && (
           <CompareView
-            cars={cars}
+            cars={customerFleet}
             compareIds={compareIds}
             setCompareIds={setCompareIds}
             onSelectCar={handleSelectCar}
@@ -953,10 +904,10 @@ export default function App() {
           />
         )}
 
-        {currentView === "detail" && (
+        {currentView === "detail" && activeCar && (
           <CarDetailView
             car={activeCar}
-            allCars={cars}
+            allCars={customerFleet}
             bookingState={bookingState}
             setBookingState={setBookingState}
             onProceedToBooking={() => handleProceedToCheckout(activeCar?.id)}
@@ -966,7 +917,7 @@ export default function App() {
           />
         )}
 
-        {currentView === "checkout" && (
+        {currentView === "checkout" && activeCar && (
           <CheckoutView
             car={activeCar}
             bookingState={bookingState}
@@ -983,6 +934,23 @@ export default function App() {
             onNavigateHome={() => setCurrentView("home")}
             onNavigateListing={() => setCurrentView("listing")}
           />
+        )}
+
+        {(currentView === "detail" || currentView === "checkout") && !activeCar && (
+          <div className="mx-auto max-w-2xl space-y-4 px-6 py-16 text-center">
+            <p role="status">
+              {fleetLoading ? "Loading live fleet availability…" : fleetError || "This vehicle is no longer listed."}
+            </p>
+            {!fleetLoading && (
+              <button
+                type="button"
+                className="rounded-lg bg-stone-900 px-4 py-2 text-sm font-semibold text-white"
+                onClick={fleetError ? refreshFleet : () => handleNavigate("listing")}
+              >
+                {fleetError ? "Try again" : "Browse fleet"}
+              </button>
+            )}
+          </div>
         )}
 
         {currentView === "my-bookings" && (

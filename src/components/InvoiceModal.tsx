@@ -313,8 +313,8 @@ export default function InvoiceModal({
                 <p className="font-bold text-stone-900">{booking.pickupDate}</p>
                 <p className="text-[11px] text-stone-500 font-mono">
                   Odometer Out:{" "}
-                  {booking.odometerOut ?? car?.currentOdometer ?? 14250} mi •
-                  Fuel: {booking.fuelLevelOut ?? "Full (100%)"}
+                  {booking.odometerOut == null ? "No odometer reading recorded" : `${booking.odometerOut} ${booking.checklistOut?.odometerUnit || "km"}`} •
+                  Fuel: {booking.fuelLevelOut ?? "No reading recorded"}
                 </p>
               </div>
 
@@ -325,8 +325,8 @@ export default function InvoiceModal({
                 <p className="font-bold text-stone-900">{booking.returnDate}</p>
                 <p className="text-[11px] text-stone-500 font-mono">
                   Odometer In:{" "}
-                  {booking.odometerIn ?? (car?.currentOdometer ?? 14250) + 380}{" "}
-                  mi • Fuel: {booking.fuelLevelIn ?? "Full (100%)"}
+                  {booking.odometerIn == null ? "No odometer reading recorded" : `${booking.odometerIn} ${booking.checklistOut?.odometerUnit || "km"}`} •
+                  Fuel: {booking.fuelLevelIn ?? "No reading recorded"}
                 </p>
               </div>
             </div>

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from "react"
+import React, { useState, useMemo } from "react"
 import type {
   Car,
   FilterState,
@@ -7,7 +7,6 @@ import type {
   FuelType,
   BookingState,
 } from "../types"
-import { api } from "../services/api"
 import DateSchedulingModal from "../components/DateSchedulingModal"
 import ListingHeader from "./customer/ListingHeader"
 import ListingStickyToolbar from "./customer/ListingStickyToolbar"
@@ -17,6 +16,9 @@ import ListingCompareDrawer from "./customer/ListingCompareDrawer"
 
 interface ListingViewProps {
   cars: Car[]
+  fleetLoading: boolean
+  fleetError?: string
+  refreshFleet: () => void
   bookingState: BookingState
   setBookingState: React.Dispatch<React.SetStateAction<BookingState>>
   filterState: FilterState
@@ -31,7 +33,10 @@ interface ListingViewProps {
 }
 
 export default function ListingView({
-  cars: initialCars,
+  cars: liveCars,
+  fleetLoading,
+  fleetError,
+  refreshFleet,
   bookingState,
   setBookingState,
   filterState,
@@ -52,10 +57,6 @@ export default function ListingView({
   const setCompareIds = propSetCompareIds ?? setInternalCompareIds
   const [isCompareOpen, setIsCompareOpen] = useState(false)
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false)
-
-  // Live Backend Synced Fleet State
-  const [liveCars, setLiveCars] = useState<Car[]>(initialCars)
-  const [backendSyncing, setBackendSyncing] = useState(false)
 
   // Calculate exact days between pickup and return dates dynamically
   const tripDurationDays = useMemo(() => {
@@ -103,54 +104,6 @@ export default function ListingView({
     const rHour = parseHour(bookingState.returnTime)
     return Math.max(0, rHour - pHour)
   }, [isSameDayBooking, bookingState.pickupTime, bookingState.returnTime])
-
-  // Synchronize with backend availability on mount and when dates change
-  useEffect(() => {
-    let isMounted = true
-    async function syncBackendAvailability() {
-      setBackendSyncing(true)
-      try {
-        const freshCars = await api.getCars({
-          pickupDate: bookingState.pickupDate,
-          returnDate: bookingState.returnDate,
-        })
-        if (isMounted && Array.isArray(freshCars)) {
-          setLiveCars(freshCars)
-        }
-      } catch (err) {
-        console.warn("Backend dynamic fleet sync:", err)
-      } finally {
-        if (isMounted) setBackendSyncing(false)
-      }
-    }
-    syncBackendAvailability()
-    return () => {
-      isMounted = false
-    }
-  }, [bookingState.pickupDate, bookingState.returnDate])
-
-  // Keep liveCars updated if initialCars changes from parent
-  useEffect(() => {
-    if (Array.isArray(initialCars)) {
-      if (initialCars.length === 0) {
-        setLiveCars([])
-      } else {
-        setLiveCars((prev) => {
-          return initialCars.map((ic) => {
-            const match = prev.find((p) => p.id === ic.id)
-            return match
-              ? {
-                  ...ic,
-                  isAvailableForDates: match.isAvailableForDates,
-                  conflict: match.conflict,
-                  statusForDates: match.statusForDates,
-                }
-              : ic
-          })
-        })
-      }
-    }
-  }, [initialCars])
 
   // Filter & Sort calculation
   const filteredCars = useMemo(() => {
@@ -352,23 +305,37 @@ export default function ListingView({
       />
 
       {/* 3. Main Full-Width Fleet Explorer Viewport */}
-      <ListingVehicleGrid
-        filteredCars={filteredCars}
-        liveCars={liveCars}
-        backendSyncing={backendSyncing}
-        viewMode={viewMode}
-        bookingState={bookingState}
-        tripDurationDays={tripDurationDays}
-        isSameDayBooking={isSameDayBooking}
-        sameDayHours={sameDayHours}
-        favorites={favorites}
-        onToggleFavorite={onToggleFavorite}
-        compareIds={compareIds}
-        toggleCompare={toggleCompare}
-        onSelectCar={onSelectCar}
-        onQuickBook={onQuickBook}
-        clearAllFilters={clearAllFilters}
-      />
+      {fleetLoading || fleetError ? (
+        <div className="mx-auto max-w-2xl space-y-3 px-6 py-12 text-center">
+          <p role="status">{fleetLoading ? "Checking live fleet availability…" : fleetError}</p>
+          {fleetError && (
+            <button
+              type="button"
+              onClick={refreshFleet}
+              className="rounded-lg bg-stone-900 px-4 py-2 text-sm font-semibold text-white"
+            >
+              Try again
+            </button>
+          )}
+        </div>
+      ) : (
+        <ListingVehicleGrid
+          filteredCars={filteredCars}
+          liveCars={liveCars}
+          viewMode={viewMode}
+          bookingState={bookingState}
+          tripDurationDays={tripDurationDays}
+          isSameDayBooking={isSameDayBooking}
+          sameDayHours={sameDayHours}
+          favorites={favorites}
+          onToggleFavorite={onToggleFavorite}
+          compareIds={compareIds}
+          toggleCompare={toggleCompare}
+          onSelectCar={onSelectCar}
+          onQuickBook={onQuickBook}
+          clearAllFilters={clearAllFilters}
+        />
+      )}
 
       {/* 4. Filter Bottom Sheet / Modal Drawer */}
       <ListingFilterDrawer

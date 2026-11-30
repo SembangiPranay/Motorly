@@ -53,7 +53,7 @@ export default function CompareTable({
                 car.status === "Maintenance" ||
                 car.status === "Rented" ||
                 car.statusForDates === "Reserved" ||
-                car.isAvailableForDates === false
+                car.isAvailableForDates !== true
 
               return (
                 <div
@@ -202,7 +202,7 @@ export default function CompareTable({
                     car.status === "Maintenance" ||
                     car.status === "Rented" ||
                     car.statusForDates === "Reserved" ||
-                    car.isAvailableForDates === false
+                    car.isAvailableForDates !== true
 
                   return (
                     <th

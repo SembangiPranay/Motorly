@@ -1,5 +1,7 @@
 import { test, expect } from "@playwright/test"
 
+const dateInDays = (days: number) => new Date(Date.now() + days * 86400000).toISOString()
+
 const BASE_URL = process.env.API_BASE_URL || "http://localhost:3001"
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "0709"
 
@@ -46,7 +48,7 @@ test.describe("Finite State Machine (FSM) Booking Lifecycle Suite", () => {
     }
   })
 
-  test("FSM-01: Full Legal Lifecycle (Pending Review -> Approved -> Assigned -> Checked Out -> Returned -> Completed)", async () => {
+  test("FSM-01: Full Legal Lifecycle (Pending Review -> Approved -> Assigned -> Checked Out -> Completed)", async () => {
     const testId = `FSM-FLOW-${Date.now().toString(36)}`
     createdBookingIds.push(testId)
 
@@ -56,6 +58,7 @@ test.describe("Finite State Machine (FSM) Booking Lifecycle Suite", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         id: testId,
+        clientSignature: "FSM Test Customer",
         customer: {
           firstName: "FsmUser",
           lastName: "Lifecycle",
@@ -68,8 +71,8 @@ test.describe("Finite State Machine (FSM) Booking Lifecycle Suite", () => {
           licenseState: "FL",
           licenseExpiry: "2029-12-31",
         },
-        pickupDate: "2026-12-01 10:00",
-        returnDate: "2026-12-05 18:00",
+        pickupDate: dateInDays(4),
+        returnDate: dateInDays(8),
         requestedCategory: "Sedan",
         totalAmount: 380,
       }),
@@ -111,13 +114,15 @@ test.describe("Finite State Machine (FSM) Booking Lifecycle Suite", () => {
     }
 
     // 4. Handover Keys -> Transition to Checked Out
-    const handoffRes = await fetch(`${BASE_URL}/api/bookings/${testId}/status`, {
-      method: "PATCH",
+    const handoffRes = await fetch(`${BASE_URL}/api/bookings/${testId}/handover-keys`, {
+      method: "POST",
       headers: authHeaders,
       body: JSON.stringify({
-        status: "Checked Out",
         odometerOut: 12500,
-        fuelLevelOut: "Full",
+        fuelOut: "75%",
+        licenseVerified: true,
+        depositSecured: true,
+        keysGiven: true,
       }),
     })
     expect(handoffRes.status).toBe(200)
@@ -125,32 +130,21 @@ test.describe("Finite State Machine (FSM) Booking Lifecycle Suite", () => {
     expect(b4.status).toBe("Checked Out")
     expect(b4.odometerOut).toBe(12500)
 
-    // 5. Vehicle Return Inspection -> Transition to Returned
-    const returnRes = await fetch(`${BASE_URL}/api/bookings/${testId}/status`, {
-      method: "PATCH",
+    const returnRes = await fetch(`${BASE_URL}/api/bookings/${testId}/return-inspection`, {
+      method: "POST",
       headers: authHeaders,
       body: JSON.stringify({
-        status: "Returned",
         odometerIn: 12780,
-        fuelLevelIn: "Full",
+        fuelIn: "50%",
+        cleanlinessPass: true,
+        damageFound: false,
       }),
     })
     expect(returnRes.status).toBe(200)
-    const b5 = (await returnRes.json()).booking
-    expect(b5.status).toBe("Returned")
-    expect(b5.odometerIn).toBe(12780)
-
-    // 6. Complete Trip & Settlement -> Transition to Completed
-    const completeRes = await fetch(`${BASE_URL}/api/bookings/${testId}/status`, {
-      method: "PATCH",
-      headers: authHeaders,
-      body: JSON.stringify({
-        status: "Completed",
-      }),
-    })
-    expect(completeRes.status).toBe(200)
-    const b6 = (await completeRes.json()).booking
-    expect(b6.status).toBe("Completed")
+    const returned = (await returnRes.json()).booking
+    expect(returned.status).toBe("Completed")
+    expect(returned.odometerIn).toBe(12780)
+    expect(returned.fuelLevelIn).toBe("50%")
   })
 
   test("FSM-02: Admin Decline Transition (Pending Review -> Cancelled)", async () => {
@@ -162,14 +156,15 @@ test.describe("Finite State Machine (FSM) Booking Lifecycle Suite", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         id: testId,
+        clientSignature: "FSM Test Customer",
         customer: {
           firstName: "DeclineTest",
           lastName: "Customer",
           email: `decline-${Date.now()}@test.org`,
           phone: "+15550199000",
         },
-        pickupDate: "2026-12-10 10:00",
-        returnDate: "2026-12-12 18:00",
+        pickupDate: dateInDays(13),
+        returnDate: dateInDays(15),
         requestedCategory: "Sedan",
       }),
     })
@@ -194,14 +189,15 @@ test.describe("Finite State Machine (FSM) Booking Lifecycle Suite", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         id: testId,
+        clientSignature: "FSM Test Customer",
         customer: {
           firstName: "IllegalTest",
           lastName: "Customer",
           email: `illegal-${Date.now()}@test.org`,
           phone: "+15550199000",
         },
-        pickupDate: "2026-12-10 10:00",
-        returnDate: "2026-12-12 18:00",
+        pickupDate: dateInDays(13),
+        returnDate: dateInDays(15),
         requestedCategory: "Sedan",
       }),
     })
@@ -231,14 +227,15 @@ test.describe("Finite State Machine (FSM) Booking Lifecycle Suite", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         id: testId,
+        clientSignature: "FSM Test Customer",
         customer: {
           firstName: "MaintTest",
           lastName: "Customer",
           email: `maint-${Date.now()}@test.org`,
           phone: "+15550199000",
         },
-        pickupDate: "2026-12-10 10:00",
-        returnDate: "2026-12-12 18:00",
+        pickupDate: dateInDays(13),
+        returnDate: dateInDays(15),
         requestedCategory: "Sedan",
       }),
     })

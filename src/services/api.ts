@@ -587,8 +587,13 @@ class ApiService {
 
     const queryString = params.toString() ? `?${params.toString()}` : ""
     const res = await this.request(`/cars${queryString}`)
-    if (!res.ok) throw new Error("Failed to fetch vehicles from backend")
-    return res.json()
+    if (!res.ok) {
+      const data = res.status === 400 ? await this.safeJson(res, null) : null
+      throw new Error(data?.error || "Live fleet availability could not be verified.")
+    }
+    const cars = await res.json()
+    if (!Array.isArray(cars)) throw new Error("The fleet response was invalid.")
+    return cars
   }
 
   async getCarById(id: string): Promise<Car> {
@@ -737,10 +742,6 @@ class ApiService {
     bookingId: string,
     data: {
       status: BookingStatus
-      odometerOut?: number
-      odometerIn?: number
-      fuelLevelOut?: string
-      fuelLevelIn?: string
       notes?: string
     },
   ): Promise<{
@@ -825,6 +826,9 @@ class ApiService {
       odometerPhoto?: string
       odometerNotes?: string
       fuelOut: string
+      licenseVerified: boolean
+      depositSecured: boolean
+      keysGiven: boolean
       exteriorClean?: boolean
       tiresInspected?: boolean
       staffSign?: string
@@ -982,8 +986,8 @@ class ApiService {
     data: {
       odometerIn: number
       fuelIn: string
-      damageFound?: boolean
-      cleanlinessPass?: boolean
+      damageFound: boolean
+      cleanlinessPass: boolean
       inspectionPassed?: boolean
       staffSign?: string
       inspectionNotes?: string
@@ -1044,24 +1048,38 @@ class ApiService {
     carId: string
     isAvailable: boolean
     carStatus: string
+    error?: string
     conflict?: {
       conflictingBookingId: string
       customerName: string
       pickupDate: string
       returnDate: string
       status: string
+      reason?: string
     } | null
   }> {
+    const unavailable = {
+      carId,
+      isAvailable: false,
+      carStatus: "Unavailable",
+      error: "Live availability could not be verified. Please try again.",
+    }
     try {
       const res = await this.request(
         `/cars/${carId}/availability?pickupDate=${encodeURIComponent(
           pickupDate,
         )}&returnDate=${encodeURIComponent(returnDate)}`,
       )
-      if (!res.ok) return { carId, isAvailable: false, carStatus: "Unavailable" }
-      return res.json()
+      if (res.status === 400) {
+        const data = await this.safeJson(res, null)
+        return { ...unavailable, error: data?.error || unavailable.error }
+      }
+      if (!res.ok) return unavailable
+      const data = await res.json()
+      if (data?.carId !== carId || typeof data.isAvailable !== "boolean") return unavailable
+      return data
     } catch {
-      return { carId, isAvailable: false, carStatus: "Unavailable" }
+      return unavailable
     }
   }
 
@@ -1096,6 +1114,11 @@ class ApiService {
     returnDate?: string
     totalAmount?: number
     immediateCheckout?: boolean
+    odometerOut?: number
+    fuelOut?: string
+    licenseVerified?: boolean
+    depositSecured?: boolean
+    keysGiven?: boolean
     licenseNumber?: string
     licenseState?: string
     licensePhotoFront?: string

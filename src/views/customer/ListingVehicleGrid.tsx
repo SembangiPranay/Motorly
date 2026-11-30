@@ -19,7 +19,6 @@ import {
 interface ListingVehicleGridProps {
   filteredCars: Car[]
   liveCars: Car[]
-  backendSyncing: boolean
   viewMode: "grid" | "list"
   bookingState: BookingState
   tripDurationDays: number
@@ -65,7 +64,6 @@ const formatFuelDisplay = (mileage?: string, fuelType?: string): string => {
 export default function ListingVehicleGrid({
   filteredCars,
   liveCars,
-  backendSyncing,
   viewMode,
   bookingState,
   tripDurationDays,
@@ -95,18 +93,8 @@ export default function ListingVehicleGrid({
           </span>
 
           <span className="text-[11px] text-emerald-700 font-bold flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
-            <span
-              className={`w-1.5 h-1.5 rounded-full ${
-                backendSyncing
-                  ? "bg-amber-500 animate-spin"
-                  : "bg-emerald-500 animate-pulse"
-              }`}
-            />
-            <span>
-              {backendSyncing
-                ? "Syncing Fleet..."
-                : "Live Fleet Availability Verified"}
-            </span>
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+            <span>Live Fleet Availability Verified</span>
           </span>
         </div>
 
@@ -149,10 +137,7 @@ export default function ListingVehicleGrid({
                 car.status === "Maintenance" ||
                 car.status === "Rented" ||
                 car.statusForDates === "Reserved" ||
-                (Boolean(car.conflict) &&
-                  car.conflict?.status !== "Invalid Dates") ||
-                (car.isAvailableForDates === false &&
-                  car.conflict?.status !== "Invalid Dates")
+                car.isAvailableForDates !== true
 
               return (
                 <div
@@ -437,10 +422,7 @@ export default function ListingVehicleGrid({
                 car.status === "Maintenance" ||
                 car.status === "Rented" ||
                 car.statusForDates === "Reserved" ||
-                (Boolean(car.conflict) &&
-                  car.conflict?.status !== "Invalid Dates") ||
-                (car.isAvailableForDates === false &&
-                  car.conflict?.status !== "Invalid Dates")
+                car.isAvailableForDates !== true
 
               return (
                 <div

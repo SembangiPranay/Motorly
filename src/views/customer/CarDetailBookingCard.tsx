@@ -19,6 +19,8 @@ interface AvailabilityCheckState {
     reason?: string
   }
   loading: boolean
+  error?: string
+  retry: () => void
 }
 
 interface PricingResult {
@@ -367,7 +369,7 @@ export default function CarDetailBookingCard({
 
           {/* Book Now Primary Button */}
           <div className="space-y-2.5 pt-2">
-            {!availabilityCheck.isAvailable && (
+            {availabilityCheck.conflict && (
               <div className="p-3.5 rounded-xl bg-amber-50/90 border border-amber-200/90 text-stone-900 text-xs space-y-2.5 shadow-2xs animate-fade-in">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5 font-extrabold text-stone-900">
@@ -394,8 +396,7 @@ export default function CarDetailBookingCard({
                     </span>
                   </div>
                   <p className="text-[11px] text-stone-600 leading-tight">
-                    This car already has an approved reservation during this
-                    period.
+                    {availabilityCheck.conflict.reason || "This vehicle is unavailable during the selected period."}
                   </p>
                 </div>
                 <button
@@ -409,6 +410,12 @@ export default function CarDetailBookingCard({
               </div>
             )}
 
+            {availabilityCheck.error && (
+              <div className="space-y-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">
+                <p role="status">{availabilityCheck.error}</p>
+                <button type="button" onClick={availabilityCheck.retry} className="font-bold underline">Check again</button>
+              </div>
+            )}
             <button
               type="button"
               onClick={onProceedToBooking}
@@ -420,7 +427,7 @@ export default function CarDetailBookingCard({
               }`}
             >
               {!availabilityCheck.isAvailable ? (
-                <span>Unavailable for Selected Dates</span>
+                <span>{availabilityCheck.loading ? "Checking live availability…" : "Booking unavailable"}</span>
               ) : (
                 <>
                   <ZapIcon size={16} />
@@ -477,7 +484,7 @@ export default function CarDetailBookingCard({
         >
           <ZapIcon size={14} />
           <span>
-            {availabilityCheck.isAvailable ? "Instant Book" : "Reserved"}
+            {availabilityCheck.isAvailable ? "Instant Book" : "Booking unavailable"}
           </span>
           <ArrowRightIcon size={14} />
         </button>

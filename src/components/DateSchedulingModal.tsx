@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react"
 import { createPortal } from "react-dom"
 import { CalendarIcon, ClockIcon, ArrowRightIcon } from "./Icons"
+import { maltaCalendarDate } from "../utils/rental-schedule"
 
 interface DateSchedulingModalProps {
   isOpen: boolean
@@ -185,8 +186,7 @@ export default function DateSchedulingModal({
 
   if (!isOpen || !mounted) return null
 
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
+  const today = maltaCalendarDate()
 
   const isSameDayBooking = isSameDay(selectedPickup, selectedReturn)
   const pickupHour = parseHourFromTimeStr(pickupTime)
@@ -326,7 +326,7 @@ export default function DateSchedulingModal({
                 Select Trip Dates &amp; Hours
               </h3>
               <p className="text-xs text-stone-500 font-medium mt-0.5">
-                Pickup from {pickupLocation}. Configure trip below.
+                Pickup from {pickupLocation}. All times are local to Malta.
               </p>
             </div>
             <button

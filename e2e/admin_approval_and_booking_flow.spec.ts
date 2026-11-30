@@ -53,6 +53,7 @@ test.describe("Real Browser E2E: Admin Approval & Booking Lifecycle Flow", () =>
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         id: testId,
+        clientSignature: "QA Approval Renter",
         customer: {
           firstName: "E2E",
           lastName: "ApprovalTester",

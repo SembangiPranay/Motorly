@@ -59,7 +59,7 @@ export default function AdminWalkinView({
         dailyRate,
         totalPrice,
       })
-      setSuccessNotice(`Booking created and keys dispatched for ${customerName}!`)
+      setSuccessNotice(`Booking created for ${customerName}. Complete the handover before releasing the vehicle.`)
       setCustomerName("")
       setCustomerPhone("")
       setTotalDays(1)
@@ -84,7 +84,7 @@ export default function AdminWalkinView({
               Walk-In Counter Dispatch
             </h2>
             <p className="text-xs text-stone-500 mt-0.5">
-              Rapid on-site rental processing. Immediate key handover in under 60 seconds.
+              Create a walk-in reservation and complete the departure inspection.
             </p>
           </div>
         </div>
@@ -219,7 +219,7 @@ export default function AdminWalkinView({
             className="w-full h-11 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs transition flex items-center justify-center gap-2 shadow-2xs disabled:opacity-50"
           >
             <CheckIcon size={16} />
-            <span>{isSubmitting ? "Dispatching..." : "Instant Dispatch & Hand Over Keys"}</span>
+            <span>{isSubmitting ? "Creating booking…" : "Create Booking and Open Handover"}</span>
           </button>
         </form>
       )}

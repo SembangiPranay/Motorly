@@ -1,17 +1,21 @@
 import React, { useState } from "react"
 import type { BookingRecord, Car } from "../../types"
+import { FUEL_LEVELS, parseInspectionOdometer } from "../../utils/inspection"
 import { CheckIcon, AlertTriangleIcon } from "../../components/Icons"
+
+export interface ReturnInspectionPayload {
+  odometerIn: number
+  fuelIn: string
+  cleanlinessPass: boolean
+  damageFound: boolean
+  damageNotes?: string
+  damagePhotos?: string[]
+}
 
 interface AdminReturnModalProps {
   booking: BookingRecord
   car?: Car
-  onConfirm: (data: {
-    odometerIn: number
-    cleanlinessPass: boolean
-    damageFound: boolean
-    damageNotes?: string
-    damagePhotos?: string[]
-  }) => Promise<void>
+  onConfirm: (data: ReturnInspectionPayload) => Promise<void>
   onClose: () => void
 }
 
@@ -21,10 +25,12 @@ export default function AdminReturnModal({
   onConfirm,
   onClose,
 }: AdminReturnModalProps) {
-  const currentOdo = booking.odometerOut || car?.currentOdometer || 15000
-  const [odometerIn, setOdometerIn] = useState<string>(String(currentOdo + 120))
-  const [cleanlinessPass, setCleanlinessPass] = useState(true)
-  const [damageFound, setDamageFound] = useState(false)
+  const currentOdo = booking.odometerOut
+  const [odometerIn, setOdometerIn] = useState("")
+  const [fuelIn, setFuelIn] = useState("")
+  const [cleanliness, setCleanliness] = useState("")
+  const [damage, setDamage] = useState("")
+  const damageFound = damage === "yes"
   const [damageNotes, setDamageNotes] = useState("")
   const [damagePhotos, setDamagePhotos] = useState<string[]>([])
   const [readingPhotos, setReadingPhotos] = useState(false)
@@ -65,9 +71,13 @@ export default function AdminReturnModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    const num = parseInt(odometerIn.replace(/,/g, ""), 10)
-    if (isNaN(num) || num < 0) {
+    const num = parseInspectionOdometer(odometerIn)
+    if (num === null) {
       setError("Please enter a valid return odometer reading.")
+      return
+    }
+    if (currentOdo !== undefined && num < currentOdo) {
+      setError("The return odometer cannot be lower than the departure reading.")
       return
     }
     setIsSubmitting(true)
@@ -75,7 +85,8 @@ export default function AdminReturnModal({
     try {
       await onConfirm({
         odometerIn: num,
-        cleanlinessPass,
+        fuelIn,
+        cleanlinessPass: cleanliness === "clean",
         damageFound,
         damageNotes: damageFound ? damageNotes : undefined,
         damagePhotos: damageFound ? damagePhotos : undefined,
@@ -137,22 +148,52 @@ export default function AdminReturnModal({
           </div>
           <div className="flex items-center justify-between">
             <span className="text-stone-500 font-medium">Departure Odometer:</span>
-            <span className="font-mono text-stone-700">{currentOdo.toLocaleString()} km</span>
+            <span className="font-mono text-stone-700">
+              {currentOdo === undefined ? "No reading recorded" : `${currentOdo.toLocaleString()} ${booking.checklistOut?.odometerUnit || "km"}`}
+            </span>
           </div>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">
-              Final Return Odometer (km)
+            <label htmlFor="return-odometer" className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">
+              Final Return Odometer ({booking.checklistOut?.odometerUnit || "km"})
             </label>
             <input
+              id="return-odometer"
               type="text"
+              inputMode="numeric"
               required
               value={odometerIn}
               onChange={(e) => setOdometerIn(e.target.value)}
               className="w-full h-9 px-3 text-xs font-mono font-bold bg-stone-50 rounded-lg border border-stone-200 text-stone-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-stone-400"
             />
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block text-xs font-bold text-stone-700">
+              Return Fuel Level
+              <select required value={fuelIn} onChange={(event) => setFuelIn(event.target.value)} className="mt-1 block w-full rounded-lg border border-stone-200 bg-stone-50 p-2">
+                <option value="">Select measured fuel level</option>
+                {FUEL_LEVELS.map((level) => <option key={level}>{level}</option>)}
+              </select>
+            </label>
+            <label className="block text-xs font-bold text-stone-700">
+              Cabin Cleanliness
+              <select required value={cleanliness} onChange={(event) => setCleanliness(event.target.value)} className="mt-1 block w-full rounded-lg border border-stone-200 bg-stone-50 p-2">
+                <option value="">Select inspection result</option>
+                <option value="clean">Clean</option>
+                <option value="dirty">Needs cleaning</option>
+              </select>
+            </label>
+            <label className="block text-xs font-bold text-stone-700 sm:col-span-2">
+              New damage detected?
+              <select required value={damage} onChange={(event) => setDamage(event.target.value)} className="mt-1 block w-full rounded-lg border border-stone-200 bg-stone-50 p-2">
+                <option value="">Select inspection result</option>
+                <option value="no">No new damage</option>
+                <option value="yes">New damage · Send to maintenance</option>
+              </select>
+            </label>
           </div>
 
           {damageFound && (
@@ -189,30 +230,6 @@ export default function AdminReturnModal({
               )}
             </div>
           )}
-
-          <div className="space-y-2 pt-1">
-            <label className="flex items-center gap-2 cursor-pointer text-xs text-stone-800">
-              <input
-                type="checkbox"
-                checked={cleanlinessPass}
-                onChange={(e) => setCleanlinessPass(e.target.checked)}
-                className="rounded border-stone-300 text-emerald-600 focus:ring-emerald-500 w-4 h-4"
-              />
-              <span>Cabin is clean & fuel tank filled</span>
-            </label>
-
-            <label className="flex items-center gap-2 cursor-pointer text-xs text-stone-800">
-              <input
-                type="checkbox"
-                checked={damageFound}
-                onChange={(e) => setDamageFound(e.target.checked)}
-                className="rounded border-stone-300 text-amber-600 focus:ring-amber-500 w-4 h-4"
-              />
-              <span className={damageFound ? "text-amber-800 font-bold" : ""}>
-                New dents / damage detected (Send vehicle to Maintenance Bay)
-              </span>
-            </label>
-          </div>
 
           <div className="flex items-center justify-end gap-2 pt-2 border-t border-stone-100">
             <button

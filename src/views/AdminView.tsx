@@ -23,7 +23,7 @@ import AdminSettingsView from "./admin/AdminSettingsView"
 import AdminBookingDetailView from "./admin/AdminBookingDetailView"
 
 import AdminKeyHandoverModal, { KeyHandoverPayload } from "./admin/AdminKeyHandoverModal"
-import AdminReturnModal from "./admin/AdminReturnModal"
+import AdminReturnModal, { type ReturnInspectionPayload } from "./admin/AdminReturnModal"
 import AdminCarModal from "./admin/AdminCarModal"
 import InvoiceModal from "../components/InvoiceModal"
 
@@ -347,14 +347,9 @@ export default function AdminView({
     const carId = activeGiveKeysBooking.matchedCarId
 
     const { booking: updatedBooking } = await api.handoverKeys(bookingId, {
-      odometerOut: payload.odometerOut,
-      fuelOut: payload.fuelOut || "100%",
-      exteriorClean: true,
-      tiresInspected: true,
+      ...payload,
+      odometerUnit: "km",
       staffSign: "Garage Dispatch Officer",
-      conditionPhotos: payload.conditionPhotos,
-      conditionPins: payload.conditionPins,
-      conditionNotes: payload.conditionNotes,
     })
 
     setBookings((prev) =>
@@ -379,24 +374,13 @@ export default function AdminView({
   }
 
   // 4. Confirm Return Inspection
-  const handleConfirmReturn = async (data: {
-    odometerIn: number
-    cleanlinessPass: boolean
-    damageFound: boolean
-    damageNotes?: string
-    damagePhotos?: string[]
-  }) => {
+  const handleConfirmReturn = async (data: ReturnInspectionPayload) => {
     if (!activeReturnBooking) return
     const bookingId = activeReturnBooking.id
     const carId = activeReturnBooking.matchedCarId
 
     const { booking: updatedBooking } = await api.returnInspection(bookingId, {
-      odometerIn: data.odometerIn,
-      fuelIn: "Full",
-      cleanlinessPass: data.cleanlinessPass,
-      damageFound: data.damageFound,
-      damageNotes: data.damageNotes,
-      damagePhotos: data.damagePhotos,
+      ...data,
       staffSign: "Garage Inspection Lead",
     })
 
@@ -443,7 +427,6 @@ export default function AdminView({
     dailyRate: number
     totalPrice: number
   }) => {
-    const today = new Date().toISOString().split("T")[0]
     const returnDate = new Date(Date.now() + data.totalDays * 24 * 60 * 60 * 1000)
       .toISOString()
       .split("T")[0]
@@ -458,22 +441,16 @@ export default function AdminView({
       email: `walkin_${Date.now()}@pitstopcarhire.local`,
       phone: data.customerPhone,
       carId: data.carId,
-      pickupDate: today,
+      pickupDate: "Today",
       returnDate,
       totalAmount: data.totalPrice,
-      immediateCheckout: true,
       notes: "Direct counter walk-in rental",
     })
 
     if (result && result.booking) {
       setBookings((prev) => [result.booking, ...prev])
+      setActiveGiveKeysBooking(result.booking)
     }
-
-    setCars((prev) =>
-      prev.map((c) => (c.id === data.carId ? { ...c, status: "Rented" as CarStatus } : c))
-    )
-
-    showToast(`Walk-in customer registered! Keys dispatched for ${data.customerName}.`)
   }
 
   // 6. Car Add / Edit

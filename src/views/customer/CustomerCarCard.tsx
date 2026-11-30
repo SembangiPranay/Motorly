@@ -35,8 +35,7 @@ export default function CustomerCarCard({
     car.status === "Maintenance" ||
     car.status === "Rented" ||
     car.statusForDates === "Reserved" ||
-    car.isAvailableForDates === false ||
-    Boolean(car.conflict && car.conflict?.status !== "Invalid Dates")
+    car.isAvailableForDates !== true
 
   return (
     <div className="bg-white rounded-xl border border-stone-200/90 overflow-hidden shadow-xs hover:shadow-lg transition-all duration-300 transform hover:-translate-y-1 flex flex-col justify-between group">

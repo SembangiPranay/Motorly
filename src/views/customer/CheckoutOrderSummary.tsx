@@ -45,7 +45,10 @@ interface CheckoutOrderSummaryProps {
   quoteMessage: string | null
   isQuoteSuccess: boolean
   isValidatingPromo: boolean
-  conflict: ConflictData | null
+  conflict?: ConflictData
+  bookingAvailable: boolean
+  availabilityMessage?: string
+  onRetryAvailability?: () => void
   submitting: boolean
   deliveryFee?: number
   returnFee?: number
@@ -78,6 +81,9 @@ export default function CheckoutOrderSummary({
   isQuoteSuccess,
   isValidatingPromo,
   conflict,
+  bookingAvailable,
+  availabilityMessage,
+  onRetryAvailability,
   submitting,
   deliveryFee = 0,
   returnFee = 0,
@@ -379,9 +385,17 @@ export default function CheckoutOrderSummary({
         )}
 
         {/* Submit Reservation Request Button */}
+        {availabilityMessage && (
+          <div className="space-y-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">
+            <p role="status">{availabilityMessage}</p>
+            {onRetryAvailability && (
+              <button type="button" onClick={onRetryAvailability} className="font-bold underline">Check again</button>
+            )}
+          </div>
+        )}
         <button
           type="submit"
-          disabled={submitting}
+          disabled={submitting || !bookingAvailable}
           className="w-full py-3.5 bg-[#F97316] hover:bg-[#EA580C] active:scale-[0.99] text-white font-bold rounded-xl shadow-md transition-all flex items-center justify-center gap-2 group text-sm cursor-pointer disabled:opacity-50"
         >
           {submitting ? (

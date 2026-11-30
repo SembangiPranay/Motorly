@@ -34,6 +34,7 @@ export default function CheckoutConditionAndSignature({
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const sigUploadInputRef = useRef<HTMLInputElement | null>(null)
+  const signatureRevision = useRef(0)
   const [isDrawing, setIsDrawing] = useState(false)
   const [hasDrawn, setHasDrawn] = useState(false)
   const [typedName, setTypedName] = useState("")
@@ -64,14 +65,18 @@ export default function CheckoutConditionAndSignature({
   const handleSignatureImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
+    const revision = ++signatureRevision.current
     setSigUploadError(null)
     try {
       const compressed = await compressConditionImageFile(file, 600, 0.9, "image/png")
+      if (revision !== signatureRevision.current) return
       setClientSignature(compressed)
       setHasDrawn(false)
       setTypedName("")
     } catch (err: any) {
-      setSigUploadError(err?.message || "Could not load signature image.")
+      if (revision === signatureRevision.current) {
+        setSigUploadError(err?.message || "Could not load signature image.")
+      }
     } finally {
       if (e.target) e.target.value = ""
     }
@@ -87,7 +92,7 @@ export default function CheckoutConditionAndSignature({
     ctx.lineWidth = 2.5
     ctx.lineCap = "round"
     ctx.lineJoin = "round"
-  }, [])
+  }, [signatureMode])
 
   const startDrawing = (e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
     setIsDrawing(true)
@@ -99,7 +104,7 @@ export default function CheckoutConditionAndSignature({
     const x = "touches" in e ? e.touches[0].clientX - rect.left : e.clientX - rect.left
     const y = "touches" in e ? e.touches[0].clientY - rect.top : e.clientY - rect.top
     ctx.beginPath()
-    ctx.moveTo(x, y)
+    ctx.moveTo(x * canvas.width / rect.width, y * canvas.height / rect.height)
   }
 
   const draw = (e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
@@ -111,7 +116,7 @@ export default function CheckoutConditionAndSignature({
     const rect = canvas.getBoundingClientRect()
     const x = "touches" in e ? e.touches[0].clientX - rect.left : e.clientX - rect.left
     const y = "touches" in e ? e.touches[0].clientY - rect.top : e.clientY - rect.top
-    ctx.lineTo(x, y)
+    ctx.lineTo(x * canvas.width / rect.width, y * canvas.height / rect.height)
     ctx.stroke()
     setHasDrawn(true)
   }
@@ -119,8 +124,7 @@ export default function CheckoutConditionAndSignature({
   const stopDrawing = () => {
     if (isDrawing && canvasRef.current) {
       setIsDrawing(false)
-      const dataUrl = canvasRef.current.toDataURL("image/png")
-      setClientSignature(dataUrl)
+      if (hasDrawn) setClientSignature(canvasRef.current.toDataURL("image/png"))
     }
   }
 
@@ -259,8 +263,13 @@ export default function CheckoutConditionAndSignature({
                 key={mode}
                 type="button"
                 onClick={() => {
+                  if (mode === signatureMode) return
+                  signatureRevision.current++
+                  clearCanvas()
+                  setHasDrawn(false)
+                  setTypedName("")
+                  setClientSignature("")
                   setSignatureMode(mode)
-                  if (mode === "draw" || mode === "type") clearCanvas()
                   setSigUploadError(null)
                 }}
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition cursor-pointer ${
@@ -280,6 +289,7 @@ export default function CheckoutConditionAndSignature({
               <button
                 type="button"
                 onClick={() => {
+                  signatureRevision.current++
                   clearCanvas()
                   setTypedName("")
                   setClientSignature("")
@@ -387,7 +397,7 @@ export default function CheckoutConditionAndSignature({
               <>
                 <span className="w-2 h-2 rounded-full bg-emerald-500" />
                 <span className="font-semibold text-emerald-800">
-                  Signature verified &amp; attached to agreement manifest
+                  Signature attached to the rental agreement
                 </span>
               </>
             ) : (

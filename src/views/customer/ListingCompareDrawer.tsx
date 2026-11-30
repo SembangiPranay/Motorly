@@ -185,7 +185,7 @@ export default function ListingCompareDrawer({
                         type="button"
                         onClick={() => {
                           setIsCompareOpen(false)
-                          if (onQuickBook) onQuickBook(car.id)
+                          if (onQuickBook && car.isAvailableForDates === true) onQuickBook(car.id)
                           else onSelectCar(car.id)
                         }}
                         className="w-full py-2 bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-bold rounded-xl shadow-sm transition cursor-pointer"

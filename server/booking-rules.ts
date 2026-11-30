@@ -1,4 +1,5 @@
 import { db, type DbExecutor } from "./db.ts"
+import { maltaCalendarDate, parseMaltaRentalTime, PICKUP_GRACE_MS } from "../src/utils/rental-schedule.ts"
 
 interface ParsedDateRange {
   start: number
@@ -27,10 +28,10 @@ function parseDateWithTime(
   const hasTime = /\b(\d{1,2}:\d{2}(\s*(AM|PM))?|T\d{2}:\d{2})/i.test(trimmed)
   if (!hasTime) {
     const withTime = `${trimmed} ${defaultTime}`
-    const parsedWithTime = Date.parse(withTime)
+    const parsedWithTime = parseMaltaRentalTime(withTime)
     if (!isNaN(parsedWithTime)) return parsedWithTime
   }
-  return Date.parse(trimmed)
+  return parseMaltaRentalTime(trimmed)
 }
 
 // Strict date range parser - fails safely if dates are missing, unparseable, or invalid
@@ -60,7 +61,7 @@ export function parseDateRangeStrict(
     }
   }
 
-  let start = parseDateWithTime(trimmedPickup, "09:00 AM")
+  const start = parseDateWithTime(trimmedPickup, "09:00 AM")
   const end = parseDateWithTime(trimmedReturn, "06:00 PM")
 
   if (isNaN(start) || isNaN(end)) {
@@ -104,26 +105,12 @@ export function parseDateRangeStrict(
     }
   }
 
-  if (options?.checkPastDates) {
-    const now = Date.now()
-    const GRACE_PERIOD_MS = 24 * 60 * 60 * 1000 // 24-hour grace period tolerance for timezones
-    if (start < now - GRACE_PERIOD_MS) {
-      if (end > now) {
-        start = now
-      } else {
-        return {
-          start,
-          end,
-          valid: false,
-          error:
-            "Pickup date and time cannot be in the past. Please select a future date and time.",
-        }
-      }
-    } else if (start < now) {
-      // Within 24-hour grace window, snap to now if return is in future
-      if (end > now) {
-        start = now
-      }
+  if (options?.checkPastDates && start < Date.now() - PICKUP_GRACE_MS) {
+    return {
+      start,
+      end,
+      valid: false,
+      error: "Pickup date and time cannot be in the past. Please select a future date and time.",
     }
   }
 
@@ -184,8 +171,9 @@ export function validateDriverInfo(
   // Driver licenses with date-only expirations remain valid through that date.
   if (driver.licenseExpiry) {
     const expiryStr = String(driver.licenseExpiry).trim()
-    const expiryTimestamp =
-      Date.parse(expiryStr) + (/^\d{4}-\d{2}-\d{2}$/.test(expiryStr) ? 86399999 : 0)
+    const expiryTimestamp = /^\d{4}-\d{2}-\d{2}$/.test(expiryStr)
+      ? parseMaltaRentalTime(`${expiryStr} 23:59:59`) + 999
+      : parseMaltaRentalTime(expiryStr)
     if (!Number.isFinite(expiryTimestamp) || expiryTimestamp < returnTimestamp) {
       return { valid: false, error: "The driver license must be valid through the return date." }
     }
@@ -198,11 +186,11 @@ export function validateDriverInfo(
     if (!Number.isFinite(dobTimestamp)) {
       return { valid: false, error: "Date of birth is invalid." }
     } else {
-      const pickupDate = new Date(pickupTimestamp)
+      const pickupDate = maltaCalendarDate(pickupTimestamp)
       const birthDate = new Date(dobTimestamp)
-      let age = pickupDate.getFullYear() - birthDate.getFullYear()
-      const m = pickupDate.getMonth() - birthDate.getMonth()
-      if (m < 0 || (m === 0 && pickupDate.getDate() < birthDate.getDate())) {
+      let age = pickupDate.getFullYear() - birthDate.getUTCFullYear()
+      const m = pickupDate.getMonth() - birthDate.getUTCMonth()
+      if (m < 0 || (m === 0 && pickupDate.getDate() < birthDate.getUTCDate())) {
         age--
       }
       if (age < 18) {

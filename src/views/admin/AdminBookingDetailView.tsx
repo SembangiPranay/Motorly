@@ -225,6 +225,7 @@ export default function AdminBookingDetailView({
   const isActiveRental =
     statusLower.includes("checked out") ||
     statusLower.includes("checked_out") ||
+    statusLower === "returned" ||
     statusLower.includes("active")
   const isCompleted = statusLower.includes("completed")
   const isCancelled = statusLower.includes("cancelled") || statusLower.includes("declined")
@@ -1450,8 +1451,8 @@ export default function AdminBookingDetailView({
                   </span>
                 </div>
                 <div className="grid grid-cols-2 gap-2 text-stone-600 text-[11px]">
-                  <div>Odometer Out: <span className="font-bold text-stone-900">{booking.odometerOut ? `${booking.odometerOut} km` : "At Handover"}</span></div>
-                  <div>Fuel Out: <span className="font-bold text-stone-900">{booking.fuelLevelOut || "Full 100%"}</span></div>
+                  <div>Odometer Out: <span className="font-bold text-stone-900">{booking.odometerOut == null ? "No reading recorded" : `${booking.odometerOut} ${booking.checklistOut?.odometerUnit || "km"}`}</span></div>
+                  <div>Fuel Out: <span className="font-bold text-stone-900">{booking.fuelLevelOut || "No reading recorded"}</span></div>
                 </div>
               </div>
 
@@ -1463,12 +1464,12 @@ export default function AdminBookingDetailView({
                     Inbound Return Inspection
                   </span>
                   <span className="text-[10px] font-bold text-stone-500">
-                    {isCompleted ? "Audited & Passed" : "Pending Return"}
+                    {isCompleted ? "Return recorded" : "Pending Return"}
                   </span>
                 </div>
                 <div className="grid grid-cols-2 gap-2 text-stone-600 text-[11px]">
-                  <div>Odometer In: <span className="font-bold text-stone-900">{booking.odometerIn ? `${booking.odometerIn} km` : "Pending Return"}</span></div>
-                  <div>Cleanliness: <span className="font-bold text-stone-900">{isCompleted ? "Verified Clean" : "Pending Check"}</span></div>
+                  <div>Odometer In: <span className="font-bold text-stone-900">{booking.odometerIn == null ? "No reading recorded" : `${booking.odometerIn} ${booking.checklistOut?.odometerUnit || "km"}`}</span></div>
+                  <div>Cleanliness: <span className="font-bold text-stone-900">{booking.checklistIn?.cleanlinessPass === undefined ? "No result recorded" : booking.checklistIn.cleanlinessPass ? "Clean" : "Needs cleaning"}</span></div>
                 </div>
               </div>
             </div>

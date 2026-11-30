@@ -1,5 +1,6 @@
 import React, { useState, useRef } from "react"
 import type { BookingRecord, Car } from "../../types"
+import { FUEL_LEVELS, parseInspectionOdometer } from "../../utils/inspection"
 import {
   KeyIcon,
   CheckIcon,
@@ -16,6 +17,9 @@ import PitStop5ViewSchematic, {
 export interface KeyHandoverPayload {
   odometerOut: number
   fuelOut: string
+  licenseVerified: boolean
+  depositSecured: boolean
+  keysGiven: boolean
   conditionPhotos: string[]
   conditionPins: ConditionPin[]
   conditionNotes: string
@@ -40,10 +44,8 @@ export default function AdminKeyHandoverModal({
   onConfirm,
   onClose,
 }: AdminKeyHandoverModalProps) {
-  const [odometer, setOdometer] = useState<string>(
-    car?.currentOdometer ? String(car.currentOdometer) : "12500"
-  )
-  const [fuelLevel, setFuelLevel] = useState<string>("100% (Full)")
+  const [odometer, setOdometer] = useState("")
+  const [fuelLevel, setFuelLevel] = useState("")
   const [conditionPhotos, setConditionPhotos] = useState<string[]>(
     booking.conditionPhotos || []
   )
@@ -56,9 +58,9 @@ export default function AdminKeyHandoverModal({
   )
 
   // Checklist states
-  const [licenseVerified, setLicenseVerified] = useState(true)
-  const [depositSecured, setDepositSecured] = useState(true)
-  const [keysHanded, setKeysHanded] = useState(true)
+  const [licenseVerified, setLicenseVerified] = useState(false)
+  const [depositSecured, setDepositSecured] = useState(false)
+  const [keysHanded, setKeysHanded] = useState(false)
 
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -135,8 +137,8 @@ export default function AdminKeyHandoverModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    const num = parseInt(odometer.replace(/,/g, ""), 10)
-    if (isNaN(num) || num < 0) {
+    const num = parseInspectionOdometer(odometer)
+    if (num === null) {
       setError("Please enter a valid departure odometer reading.")
       return
     }
@@ -152,6 +154,9 @@ export default function AdminKeyHandoverModal({
       await onConfirm({
         odometerOut: num,
         fuelOut: fuelLevel,
+        licenseVerified,
+        depositSecured,
+        keysGiven: keysHanded,
         conditionPhotos,
         conditionPins,
         conditionNotes,
@@ -370,11 +375,13 @@ export default function AdminKeyHandoverModal({
           {/* 3. Odometer & Fuel Level Readings */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-stone-50 rounded-xl p-3.5 border border-stone-200/80">
             <div>
-              <label className="block text-xs font-bold text-stone-800 uppercase tracking-wider mb-1">
+              <label htmlFor="departure-odometer" className="block text-xs font-bold text-stone-800 uppercase tracking-wider mb-1">
                 Departure Odometer (km) *
               </label>
               <input
+                id="departure-odometer"
                 type="text"
+                inputMode="numeric"
                 required
                 value={odometer}
                 onChange={(e) => setOdometer(e.target.value)}
@@ -382,19 +389,18 @@ export default function AdminKeyHandoverModal({
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-stone-800 uppercase tracking-wider mb-1">
+              <label htmlFor="departure-fuel" className="block text-xs font-bold text-stone-800 uppercase tracking-wider mb-1">
                 Departure Fuel Level *
               </label>
               <select
+                id="departure-fuel"
+                required
                 value={fuelLevel}
                 onChange={(e) => setFuelLevel(e.target.value)}
                 className="w-full h-9 px-3 text-xs font-semibold bg-white rounded-lg border border-stone-300 text-stone-900 focus:outline-none focus:ring-1 focus:ring-orange-500"
               >
-                <option value="100% (Full)">100% (Full Tank)</option>
-                <option value="87% (7/8)">87% (7/8 Tank)</option>
-                <option value="75% (3/4)">75% (3/4 Tank)</option>
-                <option value="50% (1/2)">50% (1/2 Tank)</option>
-                <option value="25% (1/4)">25% (1/4 Tank)</option>
+                <option value="">Select measured fuel level</option>
+                {FUEL_LEVELS.map((level) => <option key={level}>{level}</option>)}
               </select>
             </div>
             <div className="sm:col-span-2">
@@ -432,7 +438,7 @@ export default function AdminKeyHandoverModal({
                 onChange={(e) => setDepositSecured(e.target.checked)}
                 className="w-4 h-4 rounded text-orange-600 focus:ring-orange-500 border-stone-300"
               />
-              <span>Security deposit (€700 or waiver) pre-authorized on client card.</span>
+              <span>Required security deposit or waiver confirmed.</span>
             </label>
             <label className="flex items-center gap-2 cursor-pointer select-none text-[11px] text-stone-700">
               <input
